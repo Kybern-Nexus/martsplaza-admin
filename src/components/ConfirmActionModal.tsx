@@ -1,0 +1,126 @@
+import { useEffect, useState } from 'react';
+import { AlertTriangle, X } from 'lucide-react';
+
+interface ConfirmActionModalProps {
+  open: boolean;
+  title: string;
+  description: string;
+  confirmLabel: string;
+  destructive?: boolean;
+  reasonPlaceholder?: string;
+  requireCheckboxLabel?: string;
+  onClose: () => void;
+  onConfirm: (reason: string) => void;
+}
+
+export function ConfirmActionModal({
+  open,
+  title,
+  description,
+  confirmLabel,
+  destructive = false,
+  reasonPlaceholder = 'Explain why you are taking this action (saved permanently to Activity Log)...',
+  requireCheckboxLabel = 'I understand this action will be logged under my admin account.',
+  onClose,
+  onConfirm,
+}: ConfirmActionModalProps) {
+  const [reason, setReason] = useState('');
+  const [checked, setChecked] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setReason('');
+      setChecked(false);
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  const canSubmit = reason.trim().length >= 8 && checked;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ backgroundColor: 'rgba(20, 25, 22, 0.58)' }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-modal-title"
+    >
+      <div className="mp-card w-full max-w-lg p-6 shadow-xl">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+              style={{
+                backgroundColor: destructive ? 'var(--red-soft)' : 'var(--peach)',
+                color: destructive ? 'var(--red)' : 'var(--orange)',
+              }}
+            >
+              <AlertTriangle size={20} />
+            </div>
+            <h3 id="confirm-modal-title" className="text-lg font-bold" style={{ color: 'var(--ink)' }}>
+              {title}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close dialog"
+            className="rounded-lg p-1.5 hover:opacity-80 cursor-pointer"
+            style={{ color: 'var(--muted)' }}
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <p className="mt-3 text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
+          {description}
+        </p>
+
+        <div className="mt-4">
+          <label className="block text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--ink)' }}>
+            Reason (required)
+          </label>
+          <textarea
+            className="mp-input mt-1.5 min-h-[88px] resize-y"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder={reasonPlaceholder}
+          />
+          <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>
+            Minimum 8 characters — permanently recorded in the Activity Log.
+          </p>
+        </div>
+
+        <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl p-3 text-xs" style={{ backgroundColor: 'var(--paper)', border: '1px solid var(--line)' }}>
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={(e) => setChecked(e.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-[#ad5000]"
+          />
+          <span style={{ color: 'var(--ink)' }}>{requireCheckboxLabel}</span>
+        </label>
+
+        <div className="mt-5 flex flex-wrap justify-end gap-2.5">
+          <button type="button" autoFocus onClick={onClose} className="mp-btn-secondary">
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={!canSubmit}
+            onClick={() => {
+              if (!canSubmit) return;
+              onConfirm(reason.trim());
+              onClose();
+            }}
+            className={destructive ? 'mp-btn-danger' : 'mp-btn-primary'}
+            style={{ opacity: canSubmit ? 1 : 0.45, cursor: canSubmit ? 'pointer' : 'not-allowed' }}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

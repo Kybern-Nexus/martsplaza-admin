@@ -1,0 +1,200 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *, .dark, .dark *));
+
+:root {
+  /* Approved MartsPlaza Direction A Semantic Tokens */
+  --paper: #faf8f5;
+  --surface: #ffffff;
+  --ink: #1a1a1a;
+  --muted: #68645e;
+  --line: #e8e4df;
+  --line-strong: #9a958c;
+  --orange: #ad5000;
+  --orange-hover: #773b03;
+  --brand: #d96c06;
+  --peach: #fbf0e6;
+  --lime: #e1e28e;
+  --green: #236747;
+  --green-soft: #ecf7ef;
+  --red: #b42318;
+  --red-soft: #fef3f2;
+  --amber: #9a5b00;
+  --amber-soft: #fef7e6;
+  --blue: #175cd3;
+  --blue-soft: #eff6ff;
+  --action-bg: #ad5000;
+  --action-text: #ffffff;
+  --featured-surface: #25261f;
+  --featured-text: #ffffff;
+  --featured-muted: #d5d2c3;
+  --featured-border: #25261f;
+  --chart-line: #b75a08;
+  --chart-grid: #e8e2d8;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'],
+.dark {
+  --paper: #141916;
+  --surface: #1d2420;
+  --ink: #f0f1e9;
+  --muted: #b2baaf;
+  --line: #3c473f;
+  --line-strong: #788873;
+  --orange: #ffb36d;
+  --orange-hover: #ffd0a3;
+  --brand: #f69747;
+  --peach: #382a20;
+  --lime: #e1e28e;
+  --green: #95d7af;
+  --green-soft: #20392c;
+  --red: #ffaaa3;
+  --red-soft: #3c2424;
+  --amber: #f7c96e;
+  --amber-soft: #382e18;
+  --blue: #9bbdff;
+  --blue-soft: #1d2d44;
+  --action-bg: #ac4d08;
+  --action-text: #fff7ef;
+  --featured-surface: #313c24;
+  --featured-text: #f1f4df;
+  --featured-muted: #d2ddc0;
+  --featured-border: #68784b;
+  --chart-line: #efa45c;
+  --chart-grid: #65745f;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.mp-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+  color: var(--orange);
+}
+
+.mp-card {
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.mp-featured-card {
+  background-color: var(--featured-surface);
+  border: 1px solid var(--featured-border);
+  color: var(--featured-text);
+  border-radius: 16px;
+}
+
+.mp-btn-primary {
+  background-color: var(--action-bg);
+  color: var(--action-text);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 9px 16px;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.1s ease;
+}
+
+.mp-btn-primary:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.mp-btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.mp-btn-secondary {
+  background-color: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.mp-btn-secondary:hover:not(:disabled) {
+  background-color: var(--peach);
+}
+
+.mp-btn-danger {
+  background-color: var(--red);
+  color: #ffffff;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+.mp-btn-danger:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+@layer components {
+  .mp-input {
+    background-color: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 14px;
+    width: 100%;
+  }
+
+  .mp-input:focus {
+    border-color: var(--orange);
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--orange) 18%, transparent);
+  }
+}
+
+/* Custom thin scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--line-strong);
+}
