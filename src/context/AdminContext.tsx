@@ -1,18 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import {
-  INITIAL_ANNOUNCEMENTS,
-  INITIAL_AUDIT_LOGS,
-  INITIAL_BUYERS,
-  INITIAL_CATEGORIES,
-  INITIAL_DISPUTES,
-  INITIAL_EQUIVALENCE_RULES,
-  INITIAL_FINANCE_CASES,
-  INITIAL_MERCHANTS,
-  INITIAL_ORDERS,
-  INITIAL_PRODUCTS,
-  INITIAL_REVIEWS,
-  INITIAL_STAFF,
-} from '../data/seedData';
+import { authApi, supportAccessApi } from '../api/client';
 import type {
   AdminSection,
   AuditLogEntry,
@@ -56,7 +43,8 @@ interface AdminContextValue {
   toasts: ToastMessage[];
   dismissToast: (id: string) => void;
 
-  // Auth Actions (Invite-only + Seeded Super Admin)
+  // Auth Actions (Live Backend Auth)
+  setAuthenticatedAdmin: (member: StaffMember) => void;
   signInWithCredentials: (email: string, password: string) => AuthResult;
   completeMfaSignIn: (memberId: string, totpCode: string) => AuthResult;
   verifyInvite: (email: string, inviteCode: string) => AuthResult;
@@ -179,25 +167,20 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   };
   const saved = loadSaved();
 
-  const [buyers, setBuyers] = useState<BuyerAccount[]>(saved?.buyers ?? INITIAL_BUYERS);
-  const [merchants, setMerchants] = useState<MerchantStore[]>(saved?.merchants ?? INITIAL_MERCHANTS);
-  const [orders, setOrders] = useState<MarketplaceOrder[]>(saved?.orders ?? INITIAL_ORDERS);
-  const [disputes, setDisputes] = useState<DisputeCase[]>(saved?.disputes ?? INITIAL_DISPUTES);
-  const [financeCases, setFinanceCases] = useState<FinanceCaseItem[]>(
-    saved?.financeCases ?? INITIAL_FINANCE_CASES
-  );
-  const [categories, setCategories] = useState<CategoryItem[]>(saved?.categories ?? INITIAL_CATEGORIES);
-  const [products, setProducts] = useState<CatalogProductItem[]>(saved?.products ?? INITIAL_PRODUCTS);
-  const [reviews, setReviews] = useState<ReportedReviewItem[]>(saved?.reviews ?? INITIAL_REVIEWS);
-  const [equivalenceRules, setEquivalenceRules] = useState<EquivalenceRule[]>(
-    saved?.equivalenceRules ?? INITIAL_EQUIVALENCE_RULES
-  );
-  const [staff, setStaff] = useState<StaffMember[]>(saved?.staff ?? INITIAL_STAFF);
-  const [announcements, setAnnouncements] = useState<PlatformAnnouncement[]>(
-    saved?.announcements ?? INITIAL_ANNOUNCEMENTS
-  );
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(saved?.auditLogs ?? INITIAL_AUDIT_LOGS);
+  const [buyers, setBuyers] = useState<BuyerAccount[]>([]);
+  const [merchants, setMerchants] = useState<MerchantStore[]>([]);
+  const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
+  const [disputes, setDisputes] = useState<DisputeCase[]>([]);
+  const [financeCases, setFinanceCases] = useState<FinanceCaseItem[]>([]);
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [products, setProducts] = useState<CatalogProductItem[]>([]);
+  const [reviews, setReviews] = useState<ReportedReviewItem[]>([]);
+  const [equivalenceRules, setEquivalenceRules] = useState<EquivalenceRule[]>([]);
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [announcements, setAnnouncements] = useState<PlatformAnnouncement[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
+  const [authenticatedAdmin, setAuthenticatedAdminState] = useState<StaffMember | null>(null);
   const [currentAdminId, setCurrentAdminId] = useState<string | null>(() => {
     try {
       return sessionStorage.getItem(SESSION_KEY);
@@ -206,8 +189,45 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     }
   });
 
+  useEffect(() => {
+    localStorage.removeItem(STORAGE_KEY);
+    void (async () => {
+      try {
+        const status = await supportAccessApi.status();
+        if (!status.mfa_verified) return;
+        const role: StaffRoleTemplate = status.permissions.includes('staff.manage')
+          ? 'Super Admin'
+          : status.permissions.includes('finance.operate')
+            ? 'Finance Specialist'
+            : status.permissions.includes('cases.decide')
+              ? 'Operations Lead'
+              : 'Support Agent';
+        setAuthenticatedAdminState({
+          id: 'live-admin',
+          name: status.staff_name || 'Admin',
+          email: '',
+          role,
+          status: 'Active',
+          mfaVerified: true,
+          assignedCount: 0,
+          lastActive: 'Online now',
+        });
+      } catch {
+        // Not signed in yet
+      }
+    })();
+  }, []);
+
+  const setAuthenticatedAdmin = (member: StaffMember) => {
+    setAuthenticatedAdminState(member);
+    setCurrentAdminId(member.id);
+    setActiveSectionState('overview');
+  };
+
   const currentAdmin: StaffMember | null =
-    staff.find((s) => s.id === currentAdminId && s.status === 'Active' && s.mfaVerified) ?? null;
+    authenticatedAdmin ??
+    staff.find((s) => s.id === currentAdminId && s.status === 'Active' && s.mfaVerified) ??
+    null;
 
   const activeRole: StaffRoleTemplate = currentAdmin?.role ?? 'Read-Only Auditor';
   const actorName = currentAdmin?.name ?? 'System';
@@ -437,14 +457,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = () => {
-    if (currentAdmin) {
-      recordAudit(
-        'Team',
-        'Signed out of Admin Dashboard',
-        `${currentAdmin.name} (${currentAdmin.role})`,
-        'Manual sign-out.'
-      );
-    }
+    void authApi.logout().catch(() => {});
+    setAuthenticatedAdminState(null);
     setCurrentAdminId(null);
     setActiveSectionState('overview');
     setGlobalSearch('');
@@ -990,19 +1004,19 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
 
   const resetDemoData = () => {
     localStorage.removeItem(STORAGE_KEY);
-    setBuyers(INITIAL_BUYERS);
-    setMerchants(INITIAL_MERCHANTS);
-    setOrders(INITIAL_ORDERS);
-    setDisputes(INITIAL_DISPUTES);
-    setFinanceCases(INITIAL_FINANCE_CASES);
-    setCategories(INITIAL_CATEGORIES);
-    setProducts(INITIAL_PRODUCTS);
-    setReviews(INITIAL_REVIEWS);
-    setEquivalenceRules(INITIAL_EQUIVALENCE_RULES);
-    setStaff(INITIAL_STAFF);
-    setAnnouncements(INITIAL_ANNOUNCEMENTS);
-    setAuditLogs(INITIAL_AUDIT_LOGS);
-    pushToast('info', 'Dashboard reset to initial seeded state.');
+    setBuyers([]);
+    setMerchants([]);
+    setOrders([]);
+    setDisputes([]);
+    setFinanceCases([]);
+    setCategories([]);
+    setProducts([]);
+    setReviews([]);
+    setEquivalenceRules([]);
+    setStaff([]);
+    setAnnouncements([]);
+    setAuditLogs([]);
+    pushToast('info', 'Cleared local state.');
   };
 
   return (
@@ -1019,6 +1033,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         setGlobalSearch,
         toasts,
         dismissToast,
+        setAuthenticatedAdmin,
         signInWithCredentials,
         completeMfaSignIn,
         verifyInvite,

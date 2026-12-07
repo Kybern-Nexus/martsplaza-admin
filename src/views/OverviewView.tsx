@@ -13,7 +13,6 @@ import {
 import { adminOverviewApi, type BackendOverview } from '../api/client';
 import { StatusPill } from '../components/StatusPill';
 import { useAdmin } from '../context/AdminContext';
-import { SALES_TREND_14D } from '../data/seedData';
 import { ROLE_ALLOWED_SECTIONS, formatNgn } from '../utils/format';
 
 export function OverviewView() {
@@ -64,22 +63,6 @@ export function OverviewView() {
       liveOverview.attention.stuck_payouts
     : financeCases.filter((f) => f.state !== 'Confirmed').length;
   const pendingReviewsCount = reviews.filter((r) => r.status === 'Pending Review').length;
-
-  // SVG Trend Chart math
-  const width = 620;
-  const height = 180;
-  const padX = 24;
-  const padY = 18;
-  const maxGmv = Math.max(...SALES_TREND_14D.map((d) => d.gmv)) * 1.1;
-  const minGmv = Math.min(...SALES_TREND_14D.map((d) => d.gmv)) * 0.85;
-  const points = SALES_TREND_14D.map((d, i) => {
-    const x = padX + (i / (SALES_TREND_14D.length - 1)) * (width - padX * 2);
-    const y =
-      height - padY - ((d.gmv - minGmv) / (maxGmv - minGmv)) * (height - padY * 2);
-    return { ...d, x, y };
-  });
-  const lineStr = points.map((p) => `${p.x},${p.y}`).join(' ');
-  const areaStr = `${padX},${height - padY} ${lineStr} ${width - padX},${height - padY}`;
 
   const attentionItems = [
     {
@@ -296,88 +279,31 @@ export function OverviewView() {
         <section className="mp-card p-5 xl:col-span-7 flex flex-col justify-between">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold">Daily Sales Trend (Last 14 Days)</h2>
+              <h2 className="text-base font-bold">Live Marketplace Pulse</h2>
               <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
-                Confirmed paid orders across all active Nigerian stores
+                Real-time metrics from /api/v1/admin/analytics/overview
               </p>
             </div>
             <div className="text-right">
-              <div className="text-xs" style={{ color: 'var(--muted)' }}>Today&apos;s Sales</div>
+              <div className="text-xs" style={{ color: 'var(--muted)' }}>Paid Volume</div>
               <div className="text-lg font-extrabold" style={{ color: 'var(--orange)' }}>
-                {formatNgn(SALES_TREND_14D[SALES_TREND_14D.length - 1].gmv)}
+                {formatNgn(Number(liveOverview?.gmv_minor ?? 0) / 100)}
               </div>
             </div>
           </div>
 
-          <div className="mt-4 w-full overflow-x-auto">
-            <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto min-w-[420px]" role="img" aria-label="14-day sales trend chart">
-              <defs>
-                <linearGradient id="mpSalesFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--chart-line)" stopOpacity="0.28" />
-                  <stop offset="100%" stopColor="var(--chart-line)" stopOpacity="0.02" />
-                </linearGradient>
-              </defs>
-              {[0.25, 0.5, 0.75, 1].map((ratio) => {
-                const y = padY + ratio * (height - padY * 2);
-                return (
-                  <line
-                    key={ratio}
-                    x1={padX}
-                    x2={width - padX}
-                    y1={y}
-                    y2={y}
-                    stroke="var(--chart-grid)"
-                    strokeDasharray="4 4"
-                  />
-                );
-              })}
-              <polygon points={areaStr} fill="url(#mpSalesFill)" />
-              <polyline
-                fill="none"
-                stroke="var(--chart-line)"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={lineStr}
-              />
-              {points.map((p) => (
-                <g key={p.day}>
-                  <circle cx={p.x} cy={p.y} r="4.5" fill="var(--surface)" stroke="var(--chart-line)" strokeWidth="2.5">
-                    <title>{`${p.day}: ${formatNgn(p.gmv)} (${p.orders} orders)`}</title>
-                  </circle>
-                </g>
-              ))}
-            </svg>
-            <div className="mt-1 flex justify-between px-4 text-[11px]" style={{ color: 'var(--muted)' }}>
-              <span>{SALES_TREND_14D[0].day}</span>
-              <span>{SALES_TREND_14D[4].day}</span>
-              <span>{SALES_TREND_14D[9].day}</span>
-              <span>{SALES_TREND_14D[SALES_TREND_14D.length - 1].day}</span>
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 text-xs">
+            <div className="rounded-xl p-3" style={{ backgroundColor: 'var(--paper)', border: '1px solid var(--line)' }}>
+              <div style={{ color: 'var(--muted)' }}>Buyers</div>
+              <div className="mt-1 text-lg font-extrabold">{liveOverview?.total_buyers ?? 0}</div>
             </div>
-          </div>
-
-          {/* Quick Platform Pulse Footer */}
-          <div className="mt-4 grid grid-cols-1 gap-3 border-t pt-4 sm:grid-cols-3" style={{ borderColor: 'var(--line)' }}>
-            <div className="flex items-center gap-2.5">
-              <Package size={16} style={{ color: 'var(--orange)' }} />
-              <div className="text-xs">
-                <div className="font-bold">Shipbubble Deliveries</div>
-                <div style={{ color: 'var(--muted)' }}>94% on-time this week</div>
-              </div>
+            <div className="rounded-xl p-3" style={{ backgroundColor: 'var(--paper)', border: '1px solid var(--line)' }}>
+              <div style={{ color: 'var(--muted)' }}>Active Stores</div>
+              <div className="mt-1 text-lg font-extrabold">{liveOverview?.active_stores ?? 0}</div>
             </div>
-            <div className="flex items-center gap-2.5">
-              <Scale size={16} style={{ color: 'var(--green)' }} />
-              <div className="text-xs">
-                <div className="font-bold">Dispute Resolution</div>
-                <div style={{ color: 'var(--muted)' }}>Avg 14 hrs response</div>
-              </div>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <Bot size={16} style={{ color: 'var(--blue)' }} />
-              <div className="text-xs">
-                <div className="font-bold">Marts AI Assistant</div>
-                <div style={{ color: 'var(--muted)' }}>42% of daily budget used</div>
-              </div>
+            <div className="rounded-xl p-3" style={{ backgroundColor: 'var(--paper)', border: '1px solid var(--line)' }}>
+              <div style={{ color: 'var(--muted)' }}>Paid Orders</div>
+              <div className="mt-1 text-lg font-extrabold">{liveOverview?.paid_orders ?? 0}</div>
             </div>
           </div>
         </section>

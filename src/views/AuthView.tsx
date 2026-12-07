@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -21,9 +22,7 @@ export function AuthView() {
   const {
     theme,
     toggleTheme,
-    staff,
-    signInWithCredentials,
-    completeMfaSignIn,
+    setAuthenticatedAdmin,
     verifyInvite,
     completeInviteActivation,
   } = useAdmin();
@@ -37,6 +36,11 @@ export function AuthView() {
   const [pendingMfaMember, setPendingMfaMember] = useState<StaffMember | null>(null);
   const [backendMode, setBackendMode] = useState(false);
   const [totpCode, setTotpCode] = useState('');
+  const [enrollData, setEnrollData] = useState<{
+    secret: string;
+    authenticator_uri: string;
+  } | null>(null);
+  const [enrolling, setEnrolling] = useState(false);
 
   // Accept Invite state
   const [inviteEmail, setInviteEmail] = useState('');
@@ -49,34 +53,47 @@ export function AuthView() {
   const handleSignInStep1 = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    const res = signInWithCredentials(email, password);
-    if (res.ok && res.member) {
-      setBackendMode(false);
-      setPendingMfaMember(res.member);
-      setTotpCode('');
-      return;
-    }
     try {
       await authApi.login(email, password);
       const access = await supportAccessApi.status();
       setBackendMode(true);
       const liveMember: StaffMember = {
-        ...(staff[0] as StaffMember),
+        id: 'live-admin',
         name: access.staff_name || email,
         email,
         role: access.permissions.includes('staff.manage')
           ? 'Super Admin'
           : access.permissions.includes('finance.operate')
             ? 'Finance Specialist'
-            : 'Operations Lead',
+            : access.permissions.includes('cases.decide')
+              ? 'Operations Lead'
+              : 'Support Agent',
+        status: 'Active',
+        mfaVerified: access.mfa_verified,
+        assignedCount: 0,
+        lastActive: 'Online now',
       };
       setPendingMfaMember(liveMember);
       setTotpCode('');
+      setEnrollData(null);
       if (access.mfa_verified) {
-        completeMfaSignIn(staff[0].id, '000000');
+        setAuthenticatedAdmin(liveMember);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : res.error ?? 'Unable to sign in.');
+      setError(err instanceof Error ? err.message : 'Unable to sign in.');
+    }
+  };
+
+  const handleEnrollAuthenticator = async () => {
+    setError('');
+    setEnrolling(true);
+    try {
+      const res = await supportAccessApi.enrollMfa();
+      setEnrollData({ secret: res.secret, authenticator_uri: res.authenticator_uri });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to start authenticator setup.');
+    } finally {
+      setEnrolling(false);
     }
   };
 
@@ -84,18 +101,11 @@ export function AuthView() {
     e.preventDefault();
     if (!pendingMfaMember) return;
     setError('');
-    if (backendMode) {
-      try {
-        await supportAccessApi.verifyMfa(totpCode);
-        completeMfaSignIn(staff[0].id, '000000');
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Verification failed.');
-      }
-      return;
-    }
-    const res = completeMfaSignIn(pendingMfaMember.id, totpCode);
-    if (!res.ok) {
-      setError(res.error ?? 'Verification failed.');
+    try {
+      await supportAccessApi.verifyMfa(totpCode);
+      setAuthenticatedAdmin({ ...pendingMfaMember, mfaVerified: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Verification failed.');
     }
   };
 
@@ -131,8 +141,7 @@ export function AuthView() {
     }
   };
 
-  const invitedStaff = staff.filter((s) => s.status === 'Invited');
-  const activeStaff = staff.filter((s) => s.status === 'Active');
+
 
   return (
     <div
@@ -307,15 +316,59 @@ export function AuthView() {
                     />
                   </div>
                   <p className="mt-1.5 text-xs" style={{ color: 'var(--muted)' }}>
-                    Local preview tip: enter any 6 digits (e.g., <strong>123456</strong>) to verify your session.
+                    {backendMode
+                      ? 'First time signing in? Click "Set up Authenticator" below to get your setup key.'
+                      : 'Local preview tip: enter any 6 digits (e.g., 123456) to verify your session.'}
                   </p>
                 </div>
+
+                {backendMode && (
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      disabled={enrolling}
+                      onClick={() => void handleEnrollAuthenticator()}
+                      className="mp-btn-secondary w-full text-xs"
+                    >
+                      {enrolling ? 'Generating Setup Key…' : 'Set up Authenticator (First-time MFA)'}
+                    </button>
+                    {enrollData && (
+                      <div
+                        className="rounded-xl p-3 text-xs space-y-2.5"
+                        style={{ backgroundColor: 'var(--paper)', border: '1px solid var(--line)' }}
+                      >
+                        <div className="font-bold">
+                          Scan this QR code with Google Authenticator / 1Password / Authy:
+                        </div>
+                        <div className="inline-block rounded-lg bg-white p-2.5">
+                          <QRCodeSVG value={enrollData.authenticator_uri} size={160} />
+                        </div>
+                        <div className="text-[11px]" style={{ color: 'var(--muted)' }}>
+                          Or enter setup key manually:
+                        </div>
+                        <div className="font-mono select-all break-all font-bold">
+                          {enrollData.secret}
+                        </div>
+                        <div>
+                          <a
+                            href={enrollData.authenticator_uri}
+                            className="font-semibold underline"
+                            style={{ color: 'var(--orange)' }}
+                          >
+                            Open in Authenticator App
+                          </a>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => {
                       setPendingMfaMember(null);
+                      setEnrollData(null);
                       setError('');
                     }}
                     className="mp-btn-secondary flex items-center gap-1.5"
@@ -491,80 +544,6 @@ export function AuthView() {
                   <strong className="text-white">3. Role Controls Access:</strong> Each invited admin sets their password + 2-step authenticator and only sees the pages allowed for their role.
                 </li>
               </ol>
-            </div>
-
-            {/* Quick Local Test Accounts */}
-            <div className="mp-card p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-extrabold">Seeded &amp; Active Test Accounts</h2>
-                <span className="text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
-                  Click to autofill
-                </span>
-              </div>
-              <div className="space-y-2">
-                {activeStaff.map((member) => (
-                  <button
-                    key={member.id}
-                    type="button"
-                    onClick={() => {
-                      setMode('signin');
-                      setPendingMfaMember(null);
-                      setVerifiedInvite(null);
-                      setEmail(member.email);
-                      setPassword(member.password ?? '');
-                      setError('');
-                    }}
-                    className="w-full rounded-xl p-2.5 text-left transition-colors cursor-pointer flex items-center justify-between gap-2"
-                    style={{ backgroundColor: 'var(--paper)', border: '1px solid var(--line)' }}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-xs font-bold">
-                        <span className="truncate">{member.name}</span>
-                        {member.isSeededSuperAdmin && (
-                          <CheckCircle2 size={13} style={{ color: 'var(--orange)' }} />
-                        )}
-                      </div>
-                      <div className="truncate text-[11px]" style={{ color: 'var(--muted)' }}>
-                        {member.email} · {member.password}
-                      </div>
-                    </div>
-                    <StatusPill
-                      label={member.role}
-                      tone={member.role === 'Super Admin' ? 'brand' : 'neutral'}
-                    />
-                  </button>
-                ))}
-              </div>
-
-              {invitedStaff.length > 0 && (
-                <div className="border-t pt-3 space-y-2" style={{ borderColor: 'var(--line)' }}>
-                  <div className="text-xs font-extrabold">Pending Invitations (Test Activation)</div>
-                  {invitedStaff.map((inv) => (
-                    <button
-                      key={inv.id}
-                      type="button"
-                      onClick={() => {
-                        setMode('invite');
-                        setPendingMfaMember(null);
-                        setVerifiedInvite(null);
-                        setInviteEmail(inv.email);
-                        setInviteCode(inv.inviteCode ?? '');
-                        setError('');
-                      }}
-                      className="w-full rounded-xl p-2.5 text-left cursor-pointer flex items-center justify-between gap-2"
-                      style={{ backgroundColor: 'var(--amber-soft)', border: '1px solid var(--line)' }}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold">{inv.name} ({inv.role})</div>
-                        <div className="truncate text-[11px]" style={{ color: 'var(--muted)' }}>
-                          {inv.email} · Code: <strong>{inv.inviteCode}</strong>
-                        </div>
-                      </div>
-                      <StatusPill label="Accept Invite" tone="amber" />
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
         </div>

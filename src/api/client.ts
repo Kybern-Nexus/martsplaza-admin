@@ -4,14 +4,14 @@ let cachedCsrf: string | null = null;
 
 async function getCsrfToken(): Promise<string> {
   if (cachedCsrf) return cachedCsrf;
-  const res = await fetch(`${API_BASE}/api/v1/auth/csrf`, { credentials: 'include' });
+  const res = await fetch(`${API_BASE}/api/v1/admin/auth/csrf`, { credentials: 'include' });
   if (!res.ok) throw new Error('Unable to obtain CSRF token');
   const data = (await res.json()) as { csrf_token: string };
   cachedCsrf = data.csrf_token;
   return cachedCsrf;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase();
   const headers = new Headers(init.headers);
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
@@ -25,7 +25,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     credentials: 'include',
   });
   if (!res.ok) {
-    if (res.status === 403) cachedCsrf = null;
+    if (res.status === 403) {
+      cachedCsrf = null;
+      if (!retried && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+        return request<T>(path, init, true);
+      }
+    }
     const payload = (await res.json().catch(() => null)) as { detail?: string } | null;
     throw new Error(payload?.detail || `Request failed (${res.status})`);
   }
@@ -169,14 +174,14 @@ export type BackendOrderRow = {
 };
 
 export const supportAccessApi = {
-  status: () => request<SupportAccessStatus>('/api/v1/support/access'),
+  status: () => request<SupportAccessStatus>('/api/v1/admin/auth/session'),
   enrollMfa: () =>
     request<{ secret: string; authenticator_uri: string; expires_in_seconds: number }>(
-      '/api/v1/support/mfa/enroll',
+      '/api/v1/admin/auth/mfa/enroll',
       { method: 'POST', body: JSON.stringify({}) }
     ),
   verifyMfa: (code: string) =>
-    request<{ mfa_verified: boolean }>('/api/v1/support/mfa/verify', {
+    request<{ mfa_verified: boolean }>('/api/v1/admin/auth/mfa/verify', {
       method: 'POST',
       body: JSON.stringify({ code }),
     }),
@@ -267,11 +272,25 @@ export const adminAuditApi = {
 };
 
 export const authApi = {
-  login: (email: string, password: string) =>
-    request<{ message?: string }>('/api/v1/auth/login', {
+  login: async (email: string, password: string) => {
+    const res = await request<{ csrf_token?: string; user?: { id: string; email: string; role: string } }>(
+      '/api/v1/admin/auth/login',
+      {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      }
+    );
+    if (res.csrf_token) cachedCsrf = res.csrf_token;
+    return res;
+  },
+  logout: async () => {
+    const res = await request<{ logged_out: boolean }>('/api/v1/admin/auth/logout', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
-    }),
+      body: JSON.stringify({}),
+    });
+    cachedCsrf = null;
+    return res;
+  },
 };
 
 export type BackendDisputeRow = {

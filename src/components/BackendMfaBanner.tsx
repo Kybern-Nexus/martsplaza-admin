@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ShieldCheck } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import { supportAccessApi, type SupportAccessStatus } from '../api/client';
 
 export function BackendMfaBanner() {
@@ -36,6 +37,7 @@ export function BackendMfaBanner() {
       setCode('');
       setEnrollData(null);
       await load();
+      window.location.reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid authenticator code');
     } finally {
@@ -106,10 +108,15 @@ export function BackendMfaBanner() {
       </form>
       {enrollData && (
         <div
-          className="rounded-xl p-3 space-y-1"
+          className="rounded-xl p-3 space-y-2"
           style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--line)' }}
         >
-          <div className="font-bold">Add this key to Google Authenticator / 1Password / Authy:</div>
+          <div className="font-bold">
+            Scan this QR code with Google Authenticator / 1Password / Authy:
+          </div>
+          <div className="inline-block rounded-lg bg-white p-2">
+            <QRCodeSVG value={enrollData.authenticator_uri} size={148} />
+          </div>
           <div className="font-mono select-all break-all">{enrollData.secret}</div>
           <div>
             <a
