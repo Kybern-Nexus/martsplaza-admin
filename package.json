@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite --port 3050",
     "build": "tsc -b && vite build",
+    "build:cloudflare": "VITE_API_BASE_URL=https://api-dev.martsplaza.com npm run build",
+    "deploy": "npm run build:cloudflare && cf deploy ./dist",
     "preview": "vite preview --port 3050",
     "test": "node --experimental-strip-types scripts/permissions.test.mjs",
     "test:e2e": "playwright test"
@@ -22,6 +24,7 @@
     "@types/react": "^19.1.6",
     "@types/react-dom": "^19.1.5",
     "@vitejs/plugin-react": "^4.5.2",
+    "cf": "^1.0.0-rc.4",
     "tailwindcss": "^4.1.8",
     "typescript": "^5.8.3",
     "vite": "^6.3.5"
