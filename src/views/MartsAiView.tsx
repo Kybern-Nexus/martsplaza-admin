@@ -1,5 +1,10 @@
-import { useState } from 'react';
-import { Bot, CheckCircle2, Gauge, ShieldAlert } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Bot, CheckCircle2, Gauge, RefreshCw, ShieldAlert } from 'lucide-react';
+import {
+  adminAiApi,
+  type BackendAiOverview,
+  type BackendEquivalenceRuleRow,
+} from '../api/client';
 import { ConfirmActionModal } from '../components/ConfirmActionModal';
 import { StatusPill } from '../components/StatusPill';
 import { useAdmin } from '../context/AdminContext';
@@ -10,6 +15,22 @@ export function MartsAiView() {
   const { equivalenceRules, activeRole, toggleEquivalenceRule } = useAdmin();
   const canWrite = roleCanWrite(activeRole);
   const [selectedRule, setSelectedRule] = useState<EquivalenceRule | null>(null);
+  const [liveAi, setLiveAi] = useState<BackendAiOverview | null>(null);
+  const [liveRuleTarget, setLiveRuleTarget] = useState<BackendEquivalenceRuleRow | null>(null);
+  const [liveMsg, setLiveMsg] = useState('');
+
+  const loadLiveAi = useCallback(async () => {
+    try {
+      const data = await adminAiApi.overview();
+      setLiveAi(data);
+    } catch {
+      setLiveAi(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLiveAi();
+  }, [loadLiveAi]);
 
   return (
     <div className="space-y-6">
@@ -126,6 +147,91 @@ export function MartsAiView() {
           destructive={selectedRule.status !== 'Revoked'}
           onClose={() => setSelectedRule(null)}
           onConfirm={(reason) => toggleEquivalenceRule(selectedRule.id, reason)}
+        />
+      )}
+
+      {liveAi && (
+        <section className="mp-card overflow-hidden">
+          <div
+            className="flex items-center justify-between border-b px-5 py-3.5"
+            style={{ borderColor: 'var(--line)' }}
+          >
+            <div>
+              <h2 className="text-base font-bold">Live Backend Marts AI</h2>
+              <p className="text-xs" style={{ color: 'var(--muted)' }}>
+                Today: {liveAi.today_invocations} invocations · {liveAi.queued_turns} queued turns ·{' '}
+                {liveAi.today_unavailable} unavailable
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadLiveAi()}
+              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold cursor-pointer"
+              style={{ border: '1px solid var(--line)' }}
+            >
+              <RefreshCw size={13} />
+              Refresh
+            </button>
+          </div>
+          {liveMsg && (
+            <div className="px-5 py-2 text-xs font-semibold" style={{ color: 'var(--orange)' }}>
+              {liveMsg}
+            </div>
+          )}
+          <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+            {liveAi.rules.map((r) => (
+              <div
+                key={r.id}
+                className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+              >
+                <div>
+                  <div className="font-bold text-sm">{r.canonical_key}</div>
+                  <div style={{ color: 'var(--muted)' }}>
+                    {r.condition_key} · {r.delivery_basis_key} ·{' '}
+                    {r.revoked_at ? 'Revoked' : `Expires ${new Date(r.expires_at).toLocaleDateString()}`}
+                  </div>
+                </div>
+                {canWrite && !r.revoked_at && (
+                  <button
+                    type="button"
+                    onClick={() => setLiveRuleTarget(r)}
+                    className="rounded-xl px-3 py-1.5 font-semibold cursor-pointer"
+                    style={{ border: '1px solid var(--line)', color: 'var(--red)' }}
+                  >
+                    Revoke
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {liveRuleTarget && (
+        <ConfirmActionModal
+          open={Boolean(liveRuleTarget)}
+          title={`Revoke ${liveRuleTarget.canonical_key}?`}
+          description="Requires fresh 6-digit MFA (<= 5 min). Immediately stops Marts AI from using this comparison rule."
+          confirmLabel="Revoke Rule"
+          destructive
+          onClose={() => setLiveRuleTarget(null)}
+          onConfirm={(reason) => {
+            const target = liveRuleTarget;
+            setLiveMsg('');
+            void (async () => {
+              try {
+                await adminAiApi.revokeRule(target.id, {
+                  client_id: crypto.randomUUID(),
+                  reason,
+                  acknowledged: true,
+                });
+                setLiveMsg(`Revoked ${target.canonical_key}.`);
+                await loadLiveAi();
+              } catch (err) {
+                setLiveMsg(err instanceof Error ? err.message : 'Revoke failed');
+              }
+            })();
+          }}
         />
       )}
     </div>

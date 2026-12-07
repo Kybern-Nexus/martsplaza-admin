@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle2,
   LogOut,
   Mail,
   MapPin,
   Phone,
+  RefreshCw,
   Search,
   ShieldAlert,
   UserCheck,
@@ -12,6 +13,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { adminUsersApi, type BackendUserRow } from '../api/client';
 import { ConfirmActionModal } from '../components/ConfirmActionModal';
 import { StatusPill } from '../components/StatusPill';
 import { useAdmin } from '../context/AdminContext';
@@ -41,6 +43,27 @@ export function BuyersView() {
 
   // Modal state
   const [modalAction, setModalAction] = useState<'suspend' | 'signout' | null>(null);
+  const [liveUsers, setLiveUsers] = useState<BackendUserRow[]>([]);
+  const [liveReady, setLiveReady] = useState(false);
+  const [liveMsg, setLiveMsg] = useState('');
+  const [liveModal, setLiveModal] = useState<{
+    user: BackendUserRow;
+    action: 'suspend' | 'reactivate';
+  } | null>(null);
+
+  const loadLiveUsers = useCallback(async (q = '') => {
+    try {
+      const res = await adminUsersApi.list(q);
+      setLiveUsers(res.items);
+      setLiveReady(true);
+    } catch {
+      setLiveReady(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLiveUsers(search || globalSearch);
+  }, [loadLiveUsers, search, globalSearch]);
 
   const query = (search || globalSearch).trim().toLowerCase();
 
@@ -435,6 +458,91 @@ export function BuyersView() {
             onConfirm={(reason) => signOutBuyerSessions(selected.id, reason)}
           />
         </>
+      )}
+      {liveReady && (
+        <section className="mp-card overflow-hidden">
+          <div
+            className="flex items-center justify-between border-b px-5 py-3.5"
+            style={{ borderColor: 'var(--line)' }}
+          >
+            <div>
+              <h2 className="text-base font-bold">Live Backend Users</h2>
+              <p className="text-xs" style={{ color: 'var(--muted)' }}>
+                Real user accounts from /api/v1/admin/users (masked PII)
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadLiveUsers(search || globalSearch)}
+              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold cursor-pointer"
+              style={{ border: '1px solid var(--line)' }}
+            >
+              <RefreshCw size={13} />
+              Refresh
+            </button>
+          </div>
+          {liveMsg && (
+            <div className="px-5 py-2 text-xs font-semibold" style={{ color: 'var(--orange)' }}>
+              {liveMsg}
+            </div>
+          )}
+          <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+            {liveUsers.map((u) => (
+              <div
+                key={u.id}
+                className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+              >
+                <div>
+                  <div className="font-bold text-sm">{u.name}</div>
+                  <div style={{ color: 'var(--muted)' }}>
+                    {u.email_masked} {u.phone_masked ? `· ${u.phone_masked}` : ''} · {u.role} ·{' '}
+                    {u.is_active ? 'Active' : 'Suspended'}
+                  </div>
+                </div>
+                {canWrite && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLiveModal({ user: u, action: u.is_active ? 'suspend' : 'reactivate' })
+                    }
+                    className="rounded-xl px-3 py-1.5 font-semibold cursor-pointer"
+                    style={{ border: '1px solid var(--line)' }}
+                  >
+                    {u.is_active ? 'Suspend' : 'Reactivate'}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {liveModal && (
+        <ConfirmActionModal
+          open={Boolean(liveModal)}
+          title={`${liveModal.action === 'suspend' ? 'Suspend' : 'Reactivate'} ${liveModal.user.name}`}
+          description="Requires fresh 6-digit MFA (<= 5 min). Suspending revokes all active browser sessions."
+          confirmLabel={liveModal.action === 'suspend' ? 'Suspend Account' : 'Reactivate Account'}
+          destructive={liveModal.action === 'suspend'}
+          onClose={() => setLiveModal(null)}
+          onConfirm={(reason) => {
+            const cur = liveModal;
+            setLiveMsg('');
+            void (async () => {
+              try {
+                if (cur.action === 'suspend') {
+                  await adminUsersApi.suspend(cur.user.id, reason);
+                } else {
+                  await adminUsersApi.reactivate(cur.user.id, reason);
+                }
+                setLiveMsg(`Updated ${cur.user.name}.`);
+                await loadLiveUsers(search || globalSearch);
+              } catch (err) {
+                setLiveMsg(err instanceof Error ? err.message : 'Action failed');
+              }
+            })();
+          }}
+        />
       )}
     </div>
   );

@@ -1,5 +1,12 @@
-import { useState } from 'react';
-import { Archive, CheckCircle2, EyeOff, Flag, FolderPlus, RotateCcw } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Archive, CheckCircle2, EyeOff, Flag, FolderPlus, RefreshCw, RotateCcw } from 'lucide-react';
+import {
+  adminCatalogApi,
+  adminReviewsApi,
+  type BackendCatalogCategoryRow,
+  type BackendCatalogProductRow,
+  type BackendReviewRow,
+} from '../api/client';
 import { ConfirmActionModal } from '../components/ConfirmActionModal';
 import { StatusPill } from '../components/StatusPill';
 import { useAdmin } from '../context/AdminContext';
@@ -26,6 +33,35 @@ export function CatalogReviewsView() {
     review: ReportedReviewItem;
     decision: 'Hidden' | 'Restored' | 'No Violation';
   } | null>(null);
+  const [liveProducts, setLiveProducts] = useState<BackendCatalogProductRow[]>([]);
+  const [liveCategories, setLiveCategories] = useState<BackendCatalogCategoryRow[]>([]);
+  const [liveReviews, setLiveReviews] = useState<BackendReviewRow[]>([]);
+  const [liveReady, setLiveReady] = useState(false);
+  const [liveMsg, setLiveMsg] = useState('');
+  const [archiveTarget, setArchiveTarget] = useState<{
+    product: BackendCatalogProductRow;
+    mode: 'archive' | 'restore';
+  } | null>(null);
+
+  const loadLiveCatalog = useCallback(async () => {
+    try {
+      const [p, r, c] = await Promise.all([
+        adminCatalogApi.listProducts(),
+        adminReviewsApi.list(),
+        adminCatalogApi.listCategories(),
+      ]);
+      setLiveProducts(p.items);
+      setLiveReviews(r.items);
+      setLiveCategories(c.items);
+      setLiveReady(true);
+    } catch {
+      setLiveReady(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLiveCatalog();
+  }, [loadLiveCatalog]);
 
   return (
     <div className="space-y-6">
@@ -264,6 +300,125 @@ export function CatalogReviewsView() {
           destructive={reviewModal.decision === 'Hidden'}
           onClose={() => setReviewModal(null)}
           onConfirm={(reason) => moderateReview(reviewModal.review.id, reviewModal.decision, reason)}
+        />
+      )}
+      {liveReady && (
+        <section className="mp-card overflow-hidden">
+          <div
+            className="flex items-center justify-between border-b px-5 py-3.5"
+            style={{ borderColor: 'var(--line)' }}
+          >
+            <div>
+              <h2 className="text-base font-bold">Live Backend Catalog &amp; Reviews</h2>
+              <p className="text-xs" style={{ color: 'var(--muted)' }}>
+                Real products and reviews from /api/v1/admin/catalog/products &amp; /reviews
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadLiveCatalog()}
+              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold cursor-pointer"
+              style={{ border: '1px solid var(--line)' }}
+            >
+              <RefreshCw size={13} />
+              Refresh
+            </button>
+          </div>
+          {liveMsg && (
+            <div className="px-5 py-2 text-xs font-semibold" style={{ color: 'var(--orange)' }}>
+              {liveMsg}
+            </div>
+          )}
+          <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+            {liveProducts.slice(0, 15).map((p) => (
+              <div
+                key={p.id}
+                className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+              >
+                <div>
+                  <div className="font-bold text-sm">
+                    {p.name} · {p.store_name}
+                  </div>
+                  <div style={{ color: 'var(--muted)' }}>
+                    {p.category} · {p.state} · {formatNgn(Number(p.asking_price_minor) / 100)}
+                  </div>
+                </div>
+                {canWrite && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setArchiveTarget({
+                        product: p,
+                        mode: p.state === 'archived' ? 'restore' : 'archive',
+                      })
+                    }
+                    className="rounded-xl px-3 py-1.5 font-semibold cursor-pointer"
+                    style={{ border: '1px solid var(--line)' }}
+                  >
+                    {p.state === 'archived' ? 'Restore' : 'Archive'}
+                  </button>
+                )}
+              </div>
+            ))}
+            {liveCategories.length > 0 && (
+              <div className="px-5 py-3 flex flex-wrap gap-2">
+                {liveCategories.map((c) => (
+                  <span
+                    key={c.name}
+                    className="rounded-full px-3 py-1 text-xs font-semibold"
+                    style={{ border: '1px solid var(--line)' }}
+                  >
+                    {c.name}: {c.published_products}/{c.total_products}
+                  </span>
+                ))}
+              </div>
+            )}
+            {liveReviews.slice(0, 10).map((r) => (
+              <div key={r.id} className="px-5 py-2.5 text-xs" style={{ color: 'var(--muted)' }}>
+                <strong style={{ color: 'var(--ink)' }}>
+                  {r.store_name} ({r.rating}★)
+                </strong>{' '}
+                · {r.body}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {archiveTarget && (
+        <ConfirmActionModal
+          open={Boolean(archiveTarget)}
+          title={
+            archiveTarget.mode === 'archive'
+              ? `Archive ${archiveTarget.product.name}`
+              : `Restore ${archiveTarget.product.name}`
+          }
+          description={
+            archiveTarget.mode === 'archive'
+              ? 'Requires fresh 6-digit MFA (<= 5 min). Takes down the listing from the marketplace.'
+              : 'Requires fresh 6-digit MFA (<= 5 min). Restores the listing to published state.'
+          }
+          confirmLabel={archiveTarget.mode === 'archive' ? 'Archive Product' : 'Restore Product'}
+          destructive={archiveTarget.mode === 'archive'}
+          onClose={() => setArchiveTarget(null)}
+          onConfirm={(reason) => {
+            const target = archiveTarget;
+            setLiveMsg('');
+            void (async () => {
+              try {
+                if (target.mode === 'archive') {
+                  await adminCatalogApi.archiveProduct(target.product.id, reason);
+                  setLiveMsg(`Archived ${target.product.name}.`);
+                } else {
+                  await adminCatalogApi.restoreProduct(target.product.id, reason);
+                  setLiveMsg(`Restored ${target.product.name}.`);
+                }
+                await loadLiveCatalog();
+              } catch (err) {
+                setLiveMsg(err instanceof Error ? err.message : 'Catalog action failed');
+              }
+            })();
+          }}
         />
       )}
     </div>

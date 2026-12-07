@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { CheckCircle2, Image, MessageSquare, PackageCheck, Scale, UserPlus } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { CheckCircle2, Image, MessageSquare, PackageCheck, RefreshCw, Scale, UserPlus } from 'lucide-react';
+import { adminDisputesApi, type BackendDisputeRow } from '../api/client';
 import { StatusPill } from '../components/StatusPill';
 import { useAdmin } from '../context/AdminContext';
 import type { DisputeCase } from '../types/admin';
@@ -22,6 +23,22 @@ export function DisputesView() {
   const [rationale, setRationale] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [assignee, setAssignee] = useState('');
+  const [liveDisputes, setLiveDisputes] = useState<BackendDisputeRow[]>([]);
+  const [liveReady, setLiveReady] = useState(false);
+
+  const loadLiveDisputes = useCallback(async () => {
+    try {
+      const res = await adminDisputesApi.list();
+      setLiveDisputes(res.items);
+      setLiveReady(true);
+    } catch {
+      setLiveReady(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLiveDisputes();
+  }, [loadLiveDisputes]);
 
   const selected = disputes.find((d) => d.id === selectedId) ?? disputes[0] ?? null;
   const activeAgents = staff.filter((s) => s.status === 'Active');
@@ -293,6 +310,51 @@ export function DisputesView() {
           )}
         </div>
       </div>
+      {liveReady && (
+        <section className="mp-card overflow-hidden">
+          <div
+            className="flex items-center justify-between border-b px-5 py-3.5"
+            style={{ borderColor: 'var(--line)' }}
+          >
+            <div>
+              <h2 className="text-base font-bold">Live Backend Disputes</h2>
+              <p className="text-xs" style={{ color: 'var(--muted)' }}>
+                Real disputes from /api/v1/admin/disputes
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadLiveDisputes()}
+              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold cursor-pointer"
+              style={{ border: '1px solid var(--line)' }}
+            >
+              <RefreshCw size={13} />
+              Refresh
+            </button>
+          </div>
+          <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+            {liveDisputes.map((d) => (
+              <div
+                key={d.id}
+                className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+              >
+                <div>
+                  <div className="font-bold text-sm">
+                    {d.reference} · {d.store_name} ({d.order_reference})
+                  </div>
+                  <div style={{ color: 'var(--muted)' }}>
+                    Reason: {d.reason} · Escalation due:{' '}
+                    {new Date(d.escalation_due_at).toLocaleString()}
+                  </div>
+                </div>
+                {d.financial_review_required && (
+                  <StatusPill label="Financial review" tone="amber" />
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

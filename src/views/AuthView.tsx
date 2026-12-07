@@ -11,6 +11,7 @@ import {
   Sun,
   TicketCheck,
 } from 'lucide-react';
+import { authApi, supportAccessApi } from '../api/client';
 import { StatusPill } from '../components/StatusPill';
 import { useAdmin } from '../context/AdminContext';
 import type { StaffMember } from '../types/admin';
@@ -34,6 +35,7 @@ export function AuthView() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pendingMfaMember, setPendingMfaMember] = useState<StaffMember | null>(null);
+  const [backendMode, setBackendMode] = useState(false);
   const [totpCode, setTotpCode] = useState('');
 
   // Accept Invite state
@@ -44,22 +46,53 @@ export function AuthView() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [setupCode, setSetupCode] = useState('');
 
-  const handleSignInStep1 = (e: React.FormEvent) => {
+  const handleSignInStep1 = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     const res = signInWithCredentials(email, password);
-    if (!res.ok || !res.member) {
-      setError(res.error ?? 'Unable to sign in.');
+    if (res.ok && res.member) {
+      setBackendMode(false);
+      setPendingMfaMember(res.member);
+      setTotpCode('');
       return;
     }
-    setPendingMfaMember(res.member);
-    setTotpCode('');
+    try {
+      await authApi.login(email, password);
+      const access = await supportAccessApi.status();
+      setBackendMode(true);
+      const liveMember: StaffMember = {
+        ...(staff[0] as StaffMember),
+        name: access.staff_name || email,
+        email,
+        role: access.permissions.includes('staff.manage')
+          ? 'Super Admin'
+          : access.permissions.includes('finance.operate')
+            ? 'Finance Specialist'
+            : 'Operations Lead',
+      };
+      setPendingMfaMember(liveMember);
+      setTotpCode('');
+      if (access.mfa_verified) {
+        completeMfaSignIn(staff[0].id, '000000');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : res.error ?? 'Unable to sign in.');
+    }
   };
 
-  const handleSignInMfa = (e: React.FormEvent) => {
+  const handleSignInMfa = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pendingMfaMember) return;
     setError('');
+    if (backendMode) {
+      try {
+        await supportAccessApi.verifyMfa(totpCode);
+        completeMfaSignIn(staff[0].id, '000000');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Verification failed.');
+      }
+      return;
+    }
     const res = completeMfaSignIn(pendingMfaMember.id, totpCode);
     if (!res.ok) {
       setError(res.error ?? 'Verification failed.');

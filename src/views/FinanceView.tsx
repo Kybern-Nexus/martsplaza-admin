@@ -1,5 +1,11 @@
-import { useState } from 'react';
-import { Info, Landmark, ShieldCheck } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Info, Landmark, RefreshCw, ShieldCheck } from 'lucide-react';
+import {
+  adminFinanceApi,
+  type BackendFinanceCase,
+  type BackendPayout,
+  type BackendReleaseIntent,
+} from '../api/client';
 import { ConfirmActionModal } from '../components/ConfirmActionModal';
 import { StatusPill } from '../components/StatusPill';
 import { useAdmin } from '../context/AdminContext';
@@ -14,6 +20,38 @@ export function FinanceView() {
     nextState: FinanceCaseItem['state'];
     label: string;
   } | null>(null);
+  const [liveCases, setLiveCases] = useState<BackendFinanceCase[]>([]);
+  const [liveReleases, setLiveReleases] = useState<BackendReleaseIntent[]>([]);
+  const [livePayouts, setLivePayouts] = useState<BackendPayout[]>([]);
+  const [liveStatus, setLiveStatus] = useState<'idle' | 'ready' | 'unavailable'>('idle');
+  const [liveMessage, setLiveMessage] = useState('');
+  const [backendModal, setBackendModal] = useState<{
+    kind: 'resolve_case' | 'resume_release' | 'resume_payout';
+    id: string;
+    label: string;
+    ref: string;
+    expectedRevision?: number;
+  } | null>(null);
+
+  const loadLiveQueues = useCallback(async () => {
+    try {
+      const [c, r, p] = await Promise.all([
+        adminFinanceApi.listCases(false),
+        adminFinanceApi.listReleases(),
+        adminFinanceApi.listPayouts(),
+      ]);
+      setLiveCases(c.items);
+      setLiveReleases(r.items);
+      setLivePayouts(p.items);
+      setLiveStatus('ready');
+    } catch {
+      setLiveStatus('unavailable');
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLiveQueues();
+  }, [loadLiveQueues]);
 
   const totalEscrow = merchants.reduce((s, m) => s + m.escrowHeldNgn, 0);
   const totalDisputed = merchants.reduce((s, m) => s + m.disputedNgn, 0);
@@ -215,6 +253,144 @@ export function FinanceView() {
         </div>
       </section>
 
+      {/* Live Backend Recovery Queues (when MFA-authenticated against Backend) */}
+      {liveStatus === 'ready' && (
+        <section className="mp-card overflow-hidden">
+          <div
+            className="flex items-center justify-between border-b px-5 py-3.5"
+            style={{ borderColor: 'var(--line)' }}
+          >
+            <div>
+              <h2 className="text-base font-bold">Live Backend Finance Holds &amp; Recovery</h2>
+              <p className="text-xs" style={{ color: 'var(--muted)' }}>
+                Resolve audited holds and resume Payluk lookups for stuck releases or payouts.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadLiveQueues()}
+              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold cursor-pointer"
+              style={{ border: '1px solid var(--line)' }}
+            >
+              <RefreshCw size={13} />
+              Refresh
+            </button>
+          </div>
+          {liveMessage && (
+            <div className="px-5 py-2.5 text-xs font-semibold" style={{ color: 'var(--orange)' }}>
+              {liveMessage}
+            </div>
+          )}
+          <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+            {liveCases
+              .filter((c) => c.financial_hold || c.state !== 'resolved')
+              .map((c) => (
+                <div
+                  key={c.id}
+                  className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div>
+                    <div className="font-bold text-sm">
+                      {c.store_name} · {c.target_kind} ({c.reason})
+                    </div>
+                    <div style={{ color: 'var(--muted)' }}>
+                      State: {c.state} · Financial hold: {c.financial_hold ? 'Yes' : 'No'} · Rev{' '}
+                      {c.revision}
+                    </div>
+                  </div>
+                  {canWrite && c.state !== 'resolved' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBackendModal({
+                          kind: 'resolve_case',
+                          id: c.id,
+                          label: 'Resolve Hold',
+                          ref: `${c.store_name} (${c.reason})`,
+                          expectedRevision: c.revision,
+                        })
+                      }
+                      className="rounded-xl px-3 py-1.5 font-semibold text-white cursor-pointer"
+                      style={{ backgroundColor: 'var(--orange)' }}
+                    >
+                      Resolve Hold
+                    </button>
+                  )}
+                </div>
+              ))}
+            {liveReleases
+              .filter((r) => r.state === 'needs_review' || r.state === 'pending')
+              .map((r) => (
+                <div
+                  key={r.id}
+                  className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div>
+                    <div className="font-bold text-sm">
+                      Release {r.order_reference} · {r.store_name}
+                    </div>
+                    <div style={{ color: 'var(--muted)' }}>
+                      {formatNgn(Number(r.amount_minor) / 100)} · {r.state}
+                      {r.reason ? ` (${r.reason})` : ''} · {r.attempts} attempts
+                    </div>
+                  </div>
+                  {canWrite && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBackendModal({
+                          kind: 'resume_release',
+                          id: r.id,
+                          label: 'Resume Release Lookup',
+                          ref: r.order_reference,
+                        })
+                      }
+                      className="rounded-xl px-3 py-1.5 font-semibold cursor-pointer"
+                      style={{ border: '1px solid var(--line)' }}
+                    >
+                      Resume Lookup
+                    </button>
+                  )}
+                </div>
+              ))}
+            {livePayouts
+              .filter((p) => p.state === 'unknown' || p.state === 'needs_review')
+              .map((p) => (
+                <div
+                  key={p.id}
+                  className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div>
+                    <div className="font-bold text-sm">
+                      Payout {p.reference} · {p.store_name}
+                    </div>
+                    <div style={{ color: 'var(--muted)' }}>
+                      {formatNgn(Number(p.amount_minor) / 100)} · {p.state}
+                    </div>
+                  </div>
+                  {canWrite && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBackendModal({
+                          kind: 'resume_payout',
+                          id: p.id,
+                          label: 'Resume Payout Lookup',
+                          ref: p.reference,
+                        })
+                      }
+                      className="rounded-xl px-3 py-1.5 font-semibold cursor-pointer"
+                      style={{ border: '1px solid var(--line)' }}
+                    >
+                      Resume Lookup
+                    </button>
+                  )}
+                </div>
+              ))}
+          </div>
+        </section>
+      )}
+
       {actionModal && (
         <ConfirmActionModal
           open={Boolean(actionModal)}
@@ -230,6 +406,38 @@ export function FinanceView() {
               reason
             )
           }
+        />
+      )}
+      {backendModal && (
+        <ConfirmActionModal
+          open={Boolean(backendModal)}
+          title={`${backendModal.label} — ${backendModal.ref}`}
+          description="Requires fresh 6-digit MFA (<= 5 min). Records an immutable audit event and queries Payluk / updates the case safely."
+          confirmLabel={backendModal.label}
+          onClose={() => setBackendModal(null)}
+          onConfirm={(reason) => {
+            const current = backendModal;
+            setLiveMessage('');
+            void (async () => {
+              try {
+                if (current.kind === 'resolve_case') {
+                  await adminFinanceApi.resolveCase(
+                    current.id,
+                    current.expectedRevision ?? 0,
+                    reason
+                  );
+                } else if (current.kind === 'resume_release') {
+                  await adminFinanceApi.resumeReleaseLookup(current.id, reason);
+                } else {
+                  await adminFinanceApi.resumePayoutLookup(current.id, reason);
+                }
+                setLiveMessage(`${current.label} submitted for ${current.ref}.`);
+                await loadLiveQueues();
+              } catch (err) {
+                setLiveMessage(err instanceof Error ? err.message : 'Action failed');
+              }
+            })();
+          }}
         />
       )}
     </div>

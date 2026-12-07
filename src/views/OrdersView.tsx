@@ -1,5 +1,12 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Clock, Package, RefreshCw, Search, Store, Truck, User } from 'lucide-react';
+import {
+  adminOrdersApi,
+  adminShippingApi,
+  type BackendOrderRow,
+  type BackendShippingExceptionRow,
+} from '../api/client';
+import { ConfirmActionModal } from '../components/ConfirmActionModal';
 import { StatusPill } from '../components/StatusPill';
 import { useAdmin } from '../context/AdminContext';
 import type { MarketplaceOrder } from '../types/admin';
@@ -11,6 +18,32 @@ export function OrdersView() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'overdue' | 'courier' | 'pickup' | 'dispute'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(orders[0]?.id ?? null);
+  const [liveOrders, setLiveOrders] = useState<BackendOrderRow[]>([]);
+  const [liveExceptions, setLiveExceptions] = useState<BackendShippingExceptionRow[]>([]);
+  const [liveReady, setLiveReady] = useState(false);
+  const [shippingMsg, setShippingMsg] = useState('');
+  const [shippingAction, setShippingAction] = useState<{
+    booking: BackendShippingExceptionRow;
+    mode: 'refresh' | 'cancel';
+  } | null>(null);
+
+  const loadLiveOrders = useCallback(async (q = '') => {
+    try {
+      const [ordersRes, excRes] = await Promise.all([
+        adminOrdersApi.list(q),
+        adminShippingApi.listExceptions(),
+      ]);
+      setLiveOrders(ordersRes.items);
+      setLiveExceptions(excRes.items);
+      setLiveReady(true);
+    } catch {
+      setLiveReady(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLiveOrders(search || globalSearch);
+  }, [loadLiveOrders, search, globalSearch]);
 
   const query = (search || globalSearch).trim().toLowerCase();
 
@@ -218,6 +251,139 @@ export function OrdersView() {
           )}
         </div>
       </div>
+      {liveReady && (
+        <section className="mp-card overflow-hidden">
+          <div
+            className="flex items-center justify-between border-b px-5 py-3.5"
+            style={{ borderColor: 'var(--line)' }}
+          >
+            <div>
+              <h2 className="text-base font-bold">Live Backend Orders</h2>
+              <p className="text-xs" style={{ color: 'var(--muted)' }}>
+                Real marketplace orders from /api/v1/admin/orders
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadLiveOrders(search || globalSearch)}
+              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold cursor-pointer"
+              style={{ border: '1px solid var(--line)' }}
+            >
+              <RefreshCw size={13} />
+              Refresh
+            </button>
+          </div>
+          <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+            {liveOrders.map((o) => (
+              <div
+                key={o.id}
+                className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+              >
+                <div>
+                  <div className="font-bold text-sm">
+                    {o.reference} · {o.store_name}
+                  </div>
+                  <div style={{ color: 'var(--muted)' }}>
+                    {o.status} · {o.method || 'delivery'} ·{' '}
+                    {new Date(o.created_at).toLocaleString()}
+                  </div>
+                </div>
+                <div className="font-bold text-sm">
+                  {formatNgn(Number(o.known_total_minor) / 100)}
+                </div>
+              </div>
+            ))}
+          </div>
+          {liveExceptions.length > 0 && (
+            <div className="border-t" style={{ borderColor: 'var(--line)' }}>
+              <div className="px-5 py-3 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+                Shipping Exceptions ({liveExceptions.length})
+              </div>
+              {shippingMsg && (
+                <div className="px-5 pb-2 text-xs font-semibold" style={{ color: 'var(--orange)' }}>
+                  {shippingMsg}
+                </div>
+              )}
+              <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+                {liveExceptions.map((exc) => (
+                  <div
+                    key={exc.id}
+                    className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                  >
+                    <div>
+                      <div className="font-bold text-sm">
+                        {exc.store_name} · {exc.state}
+                      </div>
+                      <div style={{ color: 'var(--muted)' }}>
+                        Provider: {exc.provider_id || 'pending'} ·{' '}
+                        {new Date(exc.created_at).toLocaleString()}
+                      </div>
+                    </div>
+                    {canWrite && (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShippingAction({ booking: exc, mode: 'refresh' })}
+                          className="rounded-xl px-3 py-1.5 font-semibold cursor-pointer"
+                          style={{ border: '1px solid var(--line)' }}
+                        >
+                          Refresh
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShippingAction({ booking: exc, mode: 'cancel' })}
+                          className="rounded-xl px-3 py-1.5 font-semibold cursor-pointer"
+                          style={{ border: '1px solid var(--line)', color: 'var(--red)' }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {shippingAction && (
+        <ConfirmActionModal
+          open={Boolean(shippingAction)}
+          title={
+            shippingAction.mode === 'refresh'
+              ? `Refresh courier status for ${shippingAction.booking.store_name}?`
+              : `Cancel shipping booking for ${shippingAction.booking.store_name}?`
+          }
+          description="Requires fresh 6-digit MFA (<= 5 min). Action is recorded in StaffAudit."
+          confirmLabel={shippingAction.mode === 'refresh' ? 'Refresh Status' : 'Cancel Booking'}
+          destructive={shippingAction.mode === 'cancel'}
+          onClose={() => setShippingAction(null)}
+          onConfirm={(reason) => {
+            const target = shippingAction;
+            setShippingMsg('');
+            void (async () => {
+              try {
+                const payload = {
+                  client_id: crypto.randomUUID(),
+                  reason,
+                  acknowledged: true,
+                };
+                if (target.mode === 'refresh') {
+                  await adminShippingApi.refreshBooking(target.booking.id, payload);
+                  setShippingMsg(`Refreshed booking ${target.booking.id}.`);
+                } else {
+                  const res = await adminShippingApi.cancelBooking(target.booking.id, payload);
+                  setShippingMsg(`Cancellation outcome: ${res.outcome}.`);
+                }
+                await loadLiveOrders(search || globalSearch);
+              } catch (err) {
+                setShippingMsg(err instanceof Error ? err.message : 'Shipping action failed');
+              }
+            })();
+          }}
+        />
+      )}
     </div>
   );
 }

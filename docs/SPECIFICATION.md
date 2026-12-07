@@ -159,7 +159,7 @@ Expanding MartsPlaza into a full Admin Portal requires **one clean Alembic migra
 | | `reviews.triage` | **New** | Sync/view global review reports, assign moderation work, look up unreported reviews |
 | **Finance & Payluk** | `finance.reconcile` | **Exists** | Non-financial review on assigned `FinanceCase` items (acknowledge/evidence/hold) |
 | | `finance.read` | **New** | View global ledger trial balance, payouts, refunds, wallets, store credits, Payluk tables |
-| | `finance.operate` | **New** | Assign `FinanceCase` work, trigger Payluk capture reverification (max 3), run `RefundReview` (`resume_lookup`/`confirm_paid`/`close_unpaid`), trigger recovery reconciliation |
+| | `finance.operate` | **New** | Assign `FinanceCase` work, resolve `FinanceCase` holds (`resolve` with verified provider evidence), trigger Payluk capture reverification (max 3), run `RefundReview` (`resume_lookup`/`confirm_paid`/`close_unpaid`), trigger `ReleaseIntent`/`PayoutRequest` `resume_lookup` recovery |
 | **Staff & RBAC** | `staff.read` | **New** | View staff directory, grant states, permissions, and active assignments |
 | | `staff.manage` | **New** | Invite/reinvite staff, update permissions, reset MFA, revoke access (requires fresh MFA; cannot self-escalate or self-revoke last super admin) |
 | **Users** | `users.read` | **New** | Search users, view profile/auth/session/order/dispute summary (masked PII) |
@@ -363,7 +363,8 @@ stateDiagram-v2
   1. **Platform Ledger & Trial Balance (`/admin/finance/ledger`):**
      - Live balances across all 10 `ACCOUNTS`, double-entry conservation invariant check, searchable `LedgerJournal` explorer, `CommissionCollection` summary, and `LedgerReconciliation` / `PayoutStatementAudit` viewer.
   2. **Financial Review & Recovery Queue (`/admin/finance/cases`):**
-     - Global view + staff assignment for all `FinanceCase` items (`target_kind`: `release` | `payout` | `settlement`; `state`: `open` | `under_review` | `awaiting_provider` | `held`), linked directly into the existing `WorkPanel` review actions.
+     - Global view + staff assignment for all `FinanceCase` items (`target_kind`: `release` | `payout` | `settlement`; `state`: `open` | `under_review` | `awaiting_provider` | `held` | `resolved`), linked directly into the existing `WorkPanel` review actions.
+     - **Audited Hold Resolution (`resolve`):** Requires an Alembic migration updating PostgreSQL trigger `guard_finance_case()` so `financial_hold` may transition `True → False` **only** when `state` becomes `'resolved'` alongside an audited `FinanceCaseEvent(action='resolve', evidence_id=..., actor_id=...)` from a fresh-MFA `finance.operate` admin (preserving conflict-of-interest checks).
      - Global queue of open `PaymentRecovery` rows (`refund_required`, `manual_review` — showing exact reason: `charge_conflict`, `amount_or_currency_mismatch`, `unexpected_refund`, `duplicate_charge`, `funding_outside_deadline`, `stock_or_commercial_shortfall`, `payment_result_overdue`, `binding_profile_changed`).
   3. **Payluk Operations & Review Console (`/admin/finance/payluk`):**
      - Unified exception dashboard surfacing any row in `review`, `dead`, `unknown`, or `recovery` across `PaylukWebhookIntake`, `PaylukVerification`, `PaylukCaptureCheckpoint`, `PaylukCaptureApplication`, `PaylukSettlementPoll`, `PaylukCommissionObservation`, `PaylukSellerBank`, and `PaylukCustomerBinding`.
@@ -371,6 +372,7 @@ stateDiagram-v2
      - Live `PaylukAPIBudget` spacing monitor and read-only view of all 13 `PAYLUK_*` feature flags.
   4. **Payouts & Escrow Releases (`/admin/finance/payouts`):**
      - Monitor `ReleaseIntent` (`prepared` → `submitting` → `waiting_provider` → `approved`/`needs_review`/`failed`), `PayoutRequest` (`requested` → `submitting` → `pending` → `succeeded`/`failed`/`reversed`), `PayoutDispatch` phases, and `PayoutConflict` alerts.
+     - **Audited Release & Payout Recovery (`resume_lookup`):** Allow `finance.operate` admins (fresh MFA) to trigger `resume_lookup` on `needs_review` / `lookup_budget_exhausted` `ReleaseIntent`s and `unknown` / `needs_review` `PayoutRequest`s, re-querying Payluk authoritatively without fabricating bank finality.
      - Monitor merchant bank setups in `PaylukSellerBank.state == 'review'` (without ever exposing raw account numbers).
   5. **Refunds, Buyer Wallets, Seller Funding & Store Credit (`/admin/finance/refunds`):**
      - **`RefundOperation` & `RefundReview` Console:** Filter operations in `needs_review`, `failed`, `unknown`, `awaiting_confirmation`; execute audited `RefundReview` actions (`resume_lookup`, `confirm_paid`, `close_unpaid` with verified provider evidence).
@@ -475,7 +477,7 @@ All `/api/v1/admin/*` endpoints must be mounted in a dedicated module `api/modul
 | **Users** | `GET /admin/users`, `GET /admin/users/{user_id}`, `POST /admin/users/{user_id}/suspend`, `POST /admin/users/{user_id}/reactivate`, `POST /admin/users/{user_id}/revoke-sessions`, `POST /admin/users/{user_id}/phone` | `users.read`, `users.manage` (fresh MFA on writes) |
 | **Stores** | `GET /admin/stores`, `GET /admin/stores/{store_id}`, `POST /admin/stores/{store_id}/suspend`, `POST /admin/stores/{store_id}/unsuspend`, `PATCH /admin/stores/{store_id}/accepting-orders`, `POST /admin/stores/{store_id}/verification` | `stores.read`, `stores.manage` (fresh MFA on writes) |
 | **Orders 360°** | `GET /admin/orders`, `GET /admin/orders/{order_id}`, `GET /admin/fulfilments` | `orders.read` |
-| **Finance & Payluk** | `GET /admin/finance/ledger/summary`, `GET /admin/finance/ledger/journals`, `GET /admin/finance/recoveries`, `GET /admin/finance/payluk/exceptions`, `POST /admin/finance/payluk/captures/{id}/reverify`, `GET /admin/finance/payouts`, `GET /admin/finance/releases`, `GET /admin/finance/refunds`, `POST /admin/finance/refunds/{op_id}/review`, `GET /admin/finance/wallets/{refunds,withdrawals,funding}`, `GET /admin/finance/store-credits` | `finance.read`, `finance.operate` (fresh MFA on writes) |
+| **Finance & Payluk** | `GET /admin/finance/ledger/summary`, `GET /admin/finance/ledger/journals`, `GET /admin/finance/recoveries`, `GET /admin/finance/payluk/exceptions`, `POST /admin/finance/payluk/captures/{id}/reverify`, `GET /admin/finance/payouts`, `POST /admin/finance/payouts/{payout_id}/resume-lookup`, `GET /admin/finance/releases`, `POST /admin/finance/releases/{intent_id}/resume-lookup`, `GET /admin/finance/cases`, `POST /admin/finance/cases/{case_id}/resolve`, `GET /admin/finance/refunds`, `POST /admin/finance/refunds/{op_id}/review`, `GET /admin/finance/wallets/{refunds,withdrawals,funding}`, `GET /admin/finance/store-credits` | `finance.read`, `finance.operate` (fresh MFA on writes) |
 | **Audit Logs** | `GET /admin/audit`, `GET /admin/audit/export` | `audit.read` |
 
 #### Priority P1 — Catalog, Logistics, Moderation & Launch Benefits

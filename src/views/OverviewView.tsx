@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -9,6 +10,7 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
+import { adminOverviewApi, type BackendOverview } from '../api/client';
 import { StatusPill } from '../components/StatusPill';
 import { useAdmin } from '../context/AdminContext';
 import { SALES_TREND_14D } from '../data/seedData';
@@ -30,17 +32,37 @@ export function OverviewView() {
   const allowedSections = ROLE_ALLOWED_SECTIONS[activeRole];
   const canSee = (sec: (typeof allowedSections)[number]) => allowedSections.includes(sec);
 
-  const totalGmv = merchants.reduce((s, m) => s + m.totalSalesNgn, 0);
+  const [liveOverview, setLiveOverview] = useState<BackendOverview | null>(null);
+  useEffect(() => {
+    void adminOverviewApi
+      .get()
+      .then(setLiveOverview)
+      .catch(() => setLiveOverview(null));
+  }, []);
+
+  const totalGmv = liveOverview
+    ? Number(liveOverview.gmv_minor) / 100
+    : merchants.reduce((s, m) => s + m.totalSalesNgn, 0);
   const totalEscrow = merchants.reduce((s, m) => s + m.escrowHeldNgn, 0);
   const totalDisputed = merchants.reduce((s, m) => s + m.disputedNgn, 0);
-  const activeBuyers = buyers.filter((b) => b.status === 'Active').length;
-  const activeMerchants = merchants.filter((m) => m.storeStatus === 'Active').length;
+  const activeBuyers = liveOverview
+    ? liveOverview.total_buyers
+    : buyers.filter((b) => b.status === 'Active').length;
+  const activeMerchants = liveOverview
+    ? liveOverview.active_stores
+    : merchants.filter((m) => m.storeStatus === 'Active').length;
   const blockedWaiverCount = merchants.filter(
     (m) => m.waiverStatus === 'Needs Approval (Checkout Blocked)'
   ).length;
-  const openDisputesCount = disputes.filter((d) => d.status !== 'Resolved').length;
+  const openDisputesCount = liveOverview
+    ? liveOverview.attention.open_disputes
+    : disputes.filter((d) => d.status !== 'Resolved').length;
   const overdueOrdersCount = orders.filter((o) => o.overdue).length;
-  const openFinanceCount = financeCases.filter((f) => f.state !== 'Confirmed').length;
+  const openFinanceCount = liveOverview
+    ? liveOverview.attention.open_finance_holds +
+      liveOverview.attention.stuck_releases +
+      liveOverview.attention.stuck_payouts
+    : financeCases.filter((f) => f.state !== 'Confirmed').length;
   const pendingReviewsCount = reviews.filter((r) => r.status === 'Pending Review').length;
 
   // SVG Trend Chart math

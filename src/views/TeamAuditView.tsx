@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -6,11 +6,18 @@ import {
   Download,
   KeyRound,
   Megaphone,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   UserPlus,
   UserX,
 } from 'lucide-react';
+import {
+  adminAuditApi,
+  adminStaffApi,
+  type BackendAuditRow,
+  type BackendStaffRow,
+} from '../api/client';
 import { ConfirmActionModal } from '../components/ConfirmActionModal';
 import { StatusPill } from '../components/StatusPill';
 import { useAdmin } from '../context/AdminContext';
@@ -58,6 +65,26 @@ export function TeamAuditView() {
   // Announcement form
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
+  const [liveStaff, setLiveStaff] = useState<BackendStaffRow[]>([]);
+  const [liveAudit, setLiveAudit] = useState<BackendAuditRow[]>([]);
+  const [liveReady, setLiveReady] = useState(false);
+  const [liveMsg, setLiveMsg] = useState('');
+  const [revokeTarget, setRevokeTarget] = useState<BackendStaffRow | null>(null);
+
+  const loadLiveTeamAudit = useCallback(async () => {
+    try {
+      const [s, a] = await Promise.all([adminStaffApi.list(), adminAuditApi.list()]);
+      setLiveStaff(s.items);
+      setLiveAudit(a.items);
+      setLiveReady(true);
+    } catch {
+      setLiveReady(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLiveTeamAudit();
+  }, [loadLiveTeamAudit]);
   const [annAudience, setAnnAudience] = useState<PlatformAnnouncement['audience']>('All Merchants');
 
   // Staff modal
@@ -516,6 +543,92 @@ export function TeamAuditView() {
               ? resetStaffMfa(staffModal.member.id, reason)
               : toggleStaffRevoke(staffModal.member.id, reason)
           }
+        />
+      )}
+      {liveReady && (
+        <section className="mp-card overflow-hidden">
+          <div
+            className="flex items-center justify-between border-b px-5 py-3.5"
+            style={{ borderColor: 'var(--line)' }}
+          >
+            <div>
+              <h2 className="text-base font-bold">Live Backend Staff &amp; Audit Log</h2>
+              <p className="text-xs" style={{ color: 'var(--muted)' }}>
+                Real staff grants and immutable audit entries from /api/v1/admin/staff &amp; /audit
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadLiveTeamAudit()}
+              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold cursor-pointer"
+              style={{ border: '1px solid var(--line)' }}
+            >
+              <RefreshCw size={13} />
+              Refresh
+            </button>
+          </div>
+          {liveMsg && (
+            <div className="px-5 py-2 text-xs font-semibold" style={{ color: 'var(--orange)' }}>
+              {liveMsg}
+            </div>
+          )}
+          <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+            {liveStaff.map((m) => (
+              <div
+                key={m.user_id}
+                className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+              >
+                <div>
+                  <div className="font-bold text-sm">
+                    {m.name} ({m.state})
+                  </div>
+                  <div style={{ color: 'var(--muted)' }}>
+                    {m.email_masked} · {m.permissions.join(', ')}
+                  </div>
+                </div>
+                {canWrite && m.state !== 'revoked' && (
+                  <button
+                    type="button"
+                    onClick={() => setRevokeTarget(m)}
+                    className="rounded-xl px-3 py-1.5 font-semibold cursor-pointer"
+                    style={{ border: '1px solid var(--line)' }}
+                  >
+                    Revoke
+                  </button>
+                )}
+              </div>
+            ))}
+            {liveAudit.slice(0, 15).map((a) => (
+              <div key={a.id} className="px-5 py-2.5 text-xs" style={{ color: 'var(--muted)' }}>
+                <strong style={{ color: 'var(--ink)' }}>{a.event}</strong> · {a.operator_ref} ·{' '}
+                {new Date(a.occurred_at).toLocaleString()}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {revokeTarget && (
+        <ConfirmActionModal
+          open={Boolean(revokeTarget)}
+          title={`Revoke ${revokeTarget.name}`}
+          description="Requires fresh 6-digit MFA (<= 5 min). Revokes staff grant and signs out all active sessions."
+          confirmLabel="Revoke Access"
+          destructive
+          onClose={() => setRevokeTarget(null)}
+          onConfirm={(reason) => {
+            const target = revokeTarget;
+            setLiveMsg('');
+            void (async () => {
+              try {
+                await adminStaffApi.revoke(target.user_id, reason);
+                setLiveMsg(`Revoked ${target.name}.`);
+                await loadLiveTeamAudit();
+              } catch (err) {
+                setLiveMsg(err instanceof Error ? err.message : 'Revoke failed');
+              }
+            })();
+          }}
         />
       )}
     </div>

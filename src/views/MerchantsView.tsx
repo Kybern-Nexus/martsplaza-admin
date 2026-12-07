@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -7,6 +7,7 @@ import {
   MapPin,
   PauseCircle,
   PlayCircle,
+  RefreshCw,
   Search,
   ShieldBan,
   ShieldCheck,
@@ -14,6 +15,13 @@ import {
   Tag,
   UserX,
 } from 'lucide-react';
+import {
+  adminBenefitsApi,
+  adminStoresApi,
+  type BackendBenefitsSummary,
+  type BackendPromotionRow,
+  type BackendStoreRow,
+} from '../api/client';
 import { ConfirmActionModal } from '../components/ConfirmActionModal';
 import { StatusPill } from '../components/StatusPill';
 import { useAdmin } from '../context/AdminContext';
@@ -48,6 +56,35 @@ export function MerchantsView() {
   const [filter, setFilter] = useState<'all' | 'active' | 'suspended' | 'waiver_blocked' | 'bank_review' | 'promo'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(merchants[0]?.id ?? null);
   const [modalKind, setModalKind] = useState<ModalKind>(null);
+  const [liveStores, setLiveStores] = useState<BackendStoreRow[]>([]);
+  const [liveBenefits, setLiveBenefits] = useState<BackendBenefitsSummary | null>(null);
+  const [livePromotions, setLivePromotions] = useState<BackendPromotionRow[]>([]);
+  const [liveReady, setLiveReady] = useState(false);
+  const [liveMsg, setLiveMsg] = useState('');
+  const [liveModal, setLiveModal] = useState<{
+    store: BackendStoreRow;
+    action: 'suspend' | 'unsuspend' | 'toggle_orders';
+  } | null>(null);
+
+  const loadLiveStores = useCallback(async (q = '') => {
+    try {
+      const [res, benefitsRes, promosRes] = await Promise.all([
+        adminStoresApi.list(q),
+        adminBenefitsApi.summary(),
+        adminBenefitsApi.listPromotions(),
+      ]);
+      setLiveStores(res.items);
+      setLiveBenefits(benefitsRes);
+      setLivePromotions(promosRes.items);
+      setLiveReady(true);
+    } catch {
+      setLiveReady(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLiveStores(search || globalSearch);
+  }, [loadLiveStores, search, globalSearch]);
 
   const query = (search || globalSearch).trim().toLowerCase();
 
@@ -518,6 +555,130 @@ export function MerchantsView() {
           destructive={modalCfg.destructive}
           onClose={() => setModalKind(null)}
           onConfirm={modalCfg.onConfirm}
+        />
+      )}
+      {liveReady && (
+        <section className="mp-card overflow-hidden">
+          <div
+            className="flex items-center justify-between border-b px-5 py-3.5"
+            style={{ borderColor: 'var(--line)' }}
+          >
+            <div>
+              <h2 className="text-base font-bold">Live Backend Stores</h2>
+              <p className="text-xs" style={{ color: 'var(--muted)' }}>
+                Real stores from /api/v1/admin/stores
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadLiveStores(search || globalSearch)}
+              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold cursor-pointer"
+              style={{ border: '1px solid var(--line)' }}
+            >
+              <RefreshCw size={13} />
+              Refresh
+            </button>
+          </div>
+          {liveMsg && (
+            <div className="px-5 py-2 text-xs font-semibold" style={{ color: 'var(--orange)' }}>
+              {liveMsg}
+            </div>
+          )}
+          <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+            {liveStores.map((s) => (
+              <div
+                key={s.id}
+                className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+              >
+                <div>
+                  <div className="font-bold text-sm">{s.store_name}</div>
+                  <div style={{ color: 'var(--muted)' }}>
+                    {s.location || 'No location'} · {s.store_status} · Orders:{' '}
+                    {s.accepting_orders ? 'Enabled' : 'Paused'}
+                  </div>
+                </div>
+                {canWrite && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setLiveModal({ store: s, action: 'toggle_orders' })}
+                      className="rounded-xl px-3 py-1.5 font-semibold cursor-pointer"
+                      style={{ border: '1px solid var(--line)' }}
+                    >
+                      {s.accepting_orders ? 'Pause Orders' : 'Enable Orders'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLiveModal({
+                          store: s,
+                          action: s.store_status === 'SUSPENDED' ? 'unsuspend' : 'suspend',
+                        })
+                      }
+                      className="rounded-xl px-3 py-1.5 font-semibold cursor-pointer"
+                      style={{ border: '1px solid var(--line)' }}
+                    >
+                      {s.store_status === 'SUSPENDED' ? 'Unsuspend' : 'Suspend'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          {liveBenefits && (
+            <div className="border-t px-5 py-3 text-xs" style={{ borderColor: 'var(--line)' }}>
+              <div className="font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--muted)' }}>
+                Waitlist &amp; Launch Benefits
+              </div>
+              <div>
+                Waitlist: {liveBenefits.claimed_waitlist}/{liveBenefits.total_waitlist} claimed ·{' '}
+                Merchant Activations: {liveBenefits.merchant_activations} · Active Store Promos:{' '}
+                {livePromotions.length}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {liveModal && (
+        <ConfirmActionModal
+          open={Boolean(liveModal)}
+          title={`${
+            liveModal.action === 'toggle_orders'
+              ? liveModal.store.accepting_orders
+                ? 'Pause Orders'
+                : 'Enable Orders'
+              : liveModal.action === 'suspend'
+                ? 'Suspend Store'
+                : 'Unsuspend Store'
+          } — ${liveModal.store.store_name}`}
+          description="Requires fresh 6-digit MFA (<= 5 min) and enforces conflict-of-interest checks."
+          confirmLabel="Confirm"
+          destructive={liveModal.action === 'suspend'}
+          onClose={() => setLiveModal(null)}
+          onConfirm={(reason) => {
+            const cur = liveModal;
+            setLiveMsg('');
+            void (async () => {
+              try {
+                if (cur.action === 'suspend') {
+                  await adminStoresApi.suspend(cur.store.id, reason);
+                } else if (cur.action === 'unsuspend') {
+                  await adminStoresApi.unsuspend(cur.store.id, reason);
+                } else {
+                  await adminStoresApi.setAcceptingOrders(
+                    cur.store.id,
+                    !cur.store.accepting_orders,
+                    reason
+                  );
+                }
+                setLiveMsg(`Updated ${cur.store.store_name}.`);
+                await loadLiveStores(search || globalSearch);
+              } catch (err) {
+                setLiveMsg(err instanceof Error ? err.message : 'Action failed');
+              }
+            })();
+          }}
         />
       )}
     </div>

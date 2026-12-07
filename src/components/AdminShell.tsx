@@ -20,6 +20,7 @@ import {
 import { useAdmin } from '../context/AdminContext';
 import type { AdminSection } from '../types/admin';
 import { ROLE_ALLOWED_SECTIONS } from '../utils/format';
+import { BackendMfaBanner } from './BackendMfaBanner';
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const {
@@ -276,7 +277,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+          <BackendMfaBanner />
+          {children}
+        </main>
       </div>
 
       {/* Toast Stack */}
