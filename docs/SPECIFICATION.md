@@ -1,3 +1,14 @@
+> Implementation correction — 7 December 2026: this document includes historical
+> design proposals. Current runtime behavior and supported scope are in README.md
+> and ADMIN_GUIDE.md. Dedicated AdminUser/AdminSession authentication replaces the
+> proposed shared marketplace identity; role labels grant no authority. Granular
+> StaffGrant permissions, MFA, assignment and personal-case exclusions still apply.
+> Manual provider-evidence unhold/declare-paid operations are unavailable. Unsupported
+> prototype workflows remain planned. The local QR component never sends MFA seeds
+> to another service.
+
+> Current implementation note (7 December 2026): this document is an architecture roadmap, not evidence that every proposed admin feature is live. See README.md, ADMIN_GUIDE.md and Backend docs/implementation/evidence/admin-review-repairs-2026-12-07.md for the implemented API-backed scope, removed prototype controls and current verification. No local/demo authentication or sample-data operating mode is shipped.
+
 # MartsPlaza Admin Portal — Master Architecture, Functional & Engineering Specification
 
 > [!NOTE]

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import { useEffect, useState } from "react";
+import { AlertTriangle, X } from "lucide-react";
 
 interface ConfirmActionModalProps {
   open: boolean;
@@ -10,7 +10,7 @@ interface ConfirmActionModalProps {
   reasonPlaceholder?: string;
   requireCheckboxLabel?: string;
   onClose: () => void;
-  onConfirm: (reason: string) => void;
+  onConfirm: (reason: string) => void | Promise<void>;
 }
 
 export function ConfirmActionModal({
@@ -19,17 +19,20 @@ export function ConfirmActionModal({
   description,
   confirmLabel,
   destructive = false,
-  reasonPlaceholder = 'Explain why you are taking this action (saved permanently to Activity Log)...',
-  requireCheckboxLabel = 'I understand this action will be logged under my admin account.',
+  reasonPlaceholder = "Explain why you are taking this action (saved permanently to Activity Log)...",
+  requireCheckboxLabel = "I understand this action will be logged under my admin account.",
   onClose,
   onConfirm,
 }: ConfirmActionModalProps) {
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const [checked, setChecked] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setReason('');
+      setReason("");
+      setError("");
       setChecked(false);
     }
   }, [open]);
@@ -41,7 +44,7 @@ export function ConfirmActionModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: 'rgba(20, 25, 22, 0.58)' }}
+      style={{ backgroundColor: "rgba(20, 25, 22, 0.58)" }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-modal-title"
@@ -52,33 +55,46 @@ export function ConfirmActionModal({
             <div
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
               style={{
-                backgroundColor: destructive ? 'var(--red-soft)' : 'var(--peach)',
-                color: destructive ? 'var(--red)' : 'var(--orange)',
+                backgroundColor: destructive
+                  ? "var(--red-soft)"
+                  : "var(--peach)",
+                color: destructive ? "var(--red)" : "var(--orange)",
               }}
             >
               <AlertTriangle size={20} />
             </div>
-            <h3 id="confirm-modal-title" className="text-lg font-bold" style={{ color: 'var(--ink)' }}>
+            <h3
+              id="confirm-modal-title"
+              className="text-lg font-bold"
+              style={{ color: "var(--ink)" }}
+            >
               {title}
             </h3>
           </div>
           <button
             type="button"
+            disabled={busy}
             onClick={onClose}
             aria-label="Close dialog"
             className="rounded-lg p-1.5 hover:opacity-80 cursor-pointer"
-            style={{ color: 'var(--muted)' }}
+            style={{ color: "var(--muted)" }}
           >
             <X size={18} />
           </button>
         </div>
 
-        <p className="mt-3 text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
+        <p
+          className="mt-3 text-sm leading-relaxed"
+          style={{ color: "var(--muted)" }}
+        >
           {description}
         </p>
 
         <div className="mt-4">
-          <label className="block text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--ink)' }}>
+          <label
+            className="block text-xs font-semibold uppercase tracking-wide"
+            style={{ color: "var(--ink)" }}
+          >
             Reason (required)
           </label>
           <textarea
@@ -87,37 +103,73 @@ export function ConfirmActionModal({
             onChange={(e) => setReason(e.target.value)}
             placeholder={reasonPlaceholder}
           />
-          <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>
+          <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
             Minimum 8 characters — permanently recorded in the Activity Log.
           </p>
         </div>
 
-        <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl p-3 text-xs" style={{ backgroundColor: 'var(--paper)', border: '1px solid var(--line)' }}>
+        <label
+          className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl p-3 text-xs"
+          style={{
+            backgroundColor: "var(--paper)",
+            border: "1px solid var(--line)",
+          }}
+        >
           <input
             type="checkbox"
             checked={checked}
             onChange={(e) => setChecked(e.target.checked)}
             className="mt-0.5 h-4 w-4 accent-[#ad5000]"
           />
-          <span style={{ color: 'var(--ink)' }}>{requireCheckboxLabel}</span>
+          <span style={{ color: "var(--ink)" }}>{requireCheckboxLabel}</span>
         </label>
 
+        {error && (
+          <p
+            role="alert"
+            className="mt-3 text-sm"
+            style={{ color: "var(--red)" }}
+          >
+            {error}
+          </p>
+        )}
         <div className="mt-5 flex flex-wrap justify-end gap-2.5">
-          <button type="button" autoFocus onClick={onClose} className="mp-btn-secondary">
+          <button
+            type="button"
+            autoFocus
+            disabled={busy}
+            onClick={onClose}
+            className="mp-btn-secondary"
+          >
             Cancel
           </button>
           <button
             type="button"
-            disabled={!canSubmit}
-            onClick={() => {
-              if (!canSubmit) return;
-              onConfirm(reason.trim());
-              onClose();
+            disabled={!canSubmit || busy}
+            onClick={async () => {
+              if (!canSubmit || busy) return;
+              setBusy(true);
+              setError("");
+              try {
+                await onConfirm(reason.trim());
+                onClose();
+              } catch (e) {
+                setError(
+                  e instanceof Error
+                    ? e.message
+                    : "Action failed. Nothing is confirmed.",
+                );
+              } finally {
+                setBusy(false);
+              }
             }}
-            className={destructive ? 'mp-btn-danger' : 'mp-btn-primary'}
-            style={{ opacity: canSubmit ? 1 : 0.45, cursor: canSubmit ? 'pointer' : 'not-allowed' }}
+            className={destructive ? "mp-btn-danger" : "mp-btn-primary"}
+            style={{
+              opacity: canSubmit ? 1 : 0.45,
+              cursor: canSubmit ? "pointer" : "not-allowed",
+            }}
           >
-            {confirmLabel}
+            {busy ? "Submitting…" : confirmLabel}
           </button>
         </div>
       </div>

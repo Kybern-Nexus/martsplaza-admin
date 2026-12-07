@@ -1,51 +1,76 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+const API_BASE =
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(
+    /\/$/,
+    "",
+  ) ?? "";
 
 let cachedCsrf: string | null = null;
-
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+export function resetCsrf() {
+  cachedCsrf = null;
+}
 async function getCsrfToken(): Promise<string> {
   if (cachedCsrf) return cachedCsrf;
-  const res = await fetch(`${API_BASE}/api/v1/admin/auth/csrf`, { credentials: 'include' });
-  if (!res.ok) throw new Error('Unable to obtain CSRF token');
+  const res = await fetch(`${API_BASE}/api/v1/admin/auth/csrf`, {
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error("Unable to obtain CSRF token");
   const data = (await res.json()) as { csrf_token: string };
   cachedCsrf = data.csrf_token;
   return cachedCsrf;
 }
 
-async function request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
-  const method = (init.method ?? 'GET').toUpperCase();
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  retry = true,
+): Promise<T> {
+  const method = (init.method ?? "GET").toUpperCase();
   const headers = new Headers(init.headers);
-  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-    headers.set('Content-Type', 'application/json');
-    headers.set('X-CSRF-Token', await getCsrfToken());
+  if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+    headers.set("Content-Type", "application/json");
+    headers.set("X-CSRF-Token", await getCsrfToken());
   }
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     method,
     headers,
-    credentials: 'include',
+    credentials: "include",
+    cache: "no-store",
   });
-  if (!res.ok) {
-    if (res.status === 403) {
-      cachedCsrf = null;
-      if (!retried && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-        return request<T>(path, init, true);
-      }
-    }
-    const payload = (await res.json().catch(() => null)) as { detail?: string } | null;
-    throw new Error(payload?.detail || `Request failed (${res.status})`);
+  if (res.status === 401 && !path.endsWith("/auth/login")) {
+    window.dispatchEvent(new Event("admin-session-expired"));
   }
-  return (await res.json()) as T;
+  if (!res.ok) {
+    if (res.status === 403) cachedCsrf = null;
+    const payload = (await res.json().catch(() => null)) as {
+      detail?: string;
+    } | null;
+    const detail =
+      typeof payload?.detail === "string"
+        ? payload.detail
+        : `Request failed (${res.status})`;
+    throw new ApiError(res.status, detail);
+  }
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
 export type BackendFinanceCase = {
   id: string;
-  target_kind: 'release' | 'payout' | 'settlement';
+  target_kind: "release" | "payout" | "settlement";
   target_id: string;
   store_id: string;
   store_name: string;
   provider: string;
   reason: string;
-  state: 'open' | 'under_review' | 'awaiting_provider' | 'held' | 'resolved';
+  state: "open" | "under_review" | "awaiting_provider" | "held" | "resolved";
   financial_hold: boolean;
   revision: number;
   created_at: string;
@@ -61,6 +86,7 @@ export type BackendReleaseIntent = {
   reason: string | null;
   amount_minor: string;
   attempts: number;
+  revision: number;
   created_at: string;
 };
 
@@ -74,56 +100,82 @@ export type BackendPayout = {
   amount_minor: string;
   fee_minor: string;
   bank_net_minor: string;
+  revision: number;
   created_at: string;
 };
 
 export const adminFinanceApi = {
   listCases: (holdOnly = false) =>
     request<{ items: BackendFinanceCase[] }>(
-      `/api/v1/admin/finance/cases${holdOnly ? '?hold_only=true' : ''}`
+      `/api/v1/admin/finance/cases${holdOnly ? "?hold_only=true" : ""}`,
     ),
-  resolveCase: (caseId: string, expectedRevision: number, reason: string) =>
-    request<{ id: string; state: string; financial_hold: boolean; revision: number }>(
-      `/api/v1/admin/finance/cases/${caseId}/resolve`,
+  resolveCase: (
+    caseId: string,
+    expectedRevision: number,
+    reason: string,
+    clientId: string,
+  ) =>
+    request<{
+      id: string;
+      state: string;
+      financial_hold: boolean;
+      revision: number;
+    }>(`/api/v1/admin/finance/cases/${caseId}/resolve`, {
+      method: "POST",
+      body: JSON.stringify({
+        client_id: clientId,
+        expected_revision: expectedRevision,
+        reason,
+        acknowledged: true,
+      }),
+    }),
+  listReleases: () =>
+    request<{ items: BackendReleaseIntent[] }>(
+      "/api/v1/admin/finance/releases",
+    ),
+  resumeReleaseLookup: (
+    intentId: string,
+    reason: string,
+    expectedRevision: number,
+    clientId: string,
+  ) =>
+    request<{ id: string; reference: string; state: string }>(
+      `/api/v1/admin/finance/releases/${intentId}/resume-lookup`,
       {
-        method: 'POST',
+        method: "POST",
         body: JSON.stringify({
-          client_id: crypto.randomUUID(),
+          client_id: clientId,
           expected_revision: expectedRevision,
           reason,
           acknowledged: true,
         }),
-      }
+      },
     ),
-  listReleases: () => request<{ items: BackendReleaseIntent[] }>('/api/v1/admin/finance/releases'),
-  resumeReleaseLookup: (intentId: string, reason: string) =>
-    request<{ id: string; reference: string; state: string }>(
-      `/api/v1/admin/finance/releases/${intentId}/resume-lookup`,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          client_id: crypto.randomUUID(),
-          reason,
-          acknowledged: true,
-        }),
-      }
-    ),
-  listPayouts: () => request<{ items: BackendPayout[] }>('/api/v1/admin/finance/payouts'),
-  resumePayoutLookup: (payoutId: string, reason: string) =>
+  listPayouts: () =>
+    request<{ items: BackendPayout[] }>("/api/v1/admin/finance/payouts"),
+  resumePayoutLookup: (
+    payoutId: string,
+    reason: string,
+    expectedRevision: number,
+    clientId: string,
+  ) =>
     request<{ id: string; reference: string; state: string }>(
       `/api/v1/admin/finance/payouts/${payoutId}/resume-lookup`,
       {
-        method: 'POST',
+        method: "POST",
         body: JSON.stringify({
-          client_id: crypto.randomUUID(),
+          client_id: clientId,
+          expected_revision: expectedRevision,
           reason,
           acknowledged: true,
         }),
-      }
+      },
     ),
 };
 
 export type SupportAccessStatus = {
+  user_id: string;
+  mfa_expires_at: string | null;
   staff_name: string;
   state: string;
   permissions: string[];
@@ -157,7 +209,7 @@ export type BackendUserRow = {
 export type BackendStoreRow = {
   id: string;
   store_name: string;
-  store_status: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
+  store_status: "ACTIVE" | "INACTIVE" | "SUSPENDED";
   accepting_orders: boolean;
   location: string | null;
   created_at: string;
@@ -168,70 +220,92 @@ export type BackendOrderRow = {
   reference: string;
   status: string;
   store_name: string;
-  known_total_minor: string;
+  known_total_minor: string | null;
   method: string | null;
   created_at: string;
 };
 
 export const supportAccessApi = {
-  status: () => request<SupportAccessStatus>('/api/v1/admin/auth/session'),
-  enrollMfa: () =>
-    request<{ secret: string; authenticator_uri: string; expires_in_seconds: number }>(
-      '/api/v1/admin/auth/mfa/enroll',
-      { method: 'POST', body: JSON.stringify({}) }
+  enroll: () =>
+    request<{ secret: string; authenticator_uri: string }>(
+      "/api/v1/admin/auth/mfa/enroll",
+      { method: "POST", body: "{}" },
     ),
+  status: () => request<SupportAccessStatus>("/api/v1/admin/auth/session"),
   verifyMfa: (code: string) =>
-    request<{ mfa_verified: boolean }>('/api/v1/admin/auth/mfa/verify', {
-      method: 'POST',
+    request<{ mfa_verified: boolean }>("/api/v1/admin/auth/mfa/verify", {
+      method: "POST",
       body: JSON.stringify({ code }),
     }),
 };
 
 export const adminOverviewApi = {
-  get: () => request<BackendOverview>('/api/v1/admin/analytics/overview'),
+  get: () => request<BackendOverview>("/api/v1/admin/analytics/overview"),
 };
 
 export const adminUsersApi = {
-  list: (q = '') =>
-    request<{ items: BackendUserRow[] }>(`/api/v1/admin/users?q=${encodeURIComponent(q)}`),
+  list: (q = "") =>
+    request<{ items: BackendUserRow[] }>(
+      `/api/v1/admin/users?q=${encodeURIComponent(q)}`,
+    ),
   suspend: (userId: string, reason: string) =>
-    request<{ id: string; is_active: boolean }>(`/api/v1/admin/users/${userId}/suspend`, {
-      method: 'POST',
-      body: JSON.stringify({ reason, acknowledged: true }),
-    }),
+    request<{ id: string; is_active: boolean }>(
+      `/api/v1/admin/users/${userId}/suspend`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason, acknowledged: true }),
+      },
+    ),
   reactivate: (userId: string, reason: string) =>
-    request<{ id: string; is_active: boolean }>(`/api/v1/admin/users/${userId}/reactivate`, {
-      method: 'POST',
-      body: JSON.stringify({ reason, acknowledged: true }),
-    }),
+    request<{ id: string; is_active: boolean }>(
+      `/api/v1/admin/users/${userId}/reactivate`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason, acknowledged: true }),
+      },
+    ),
 };
 
 export const adminStoresApi = {
-  list: (q = '') =>
-    request<{ items: BackendStoreRow[] }>(`/api/v1/admin/stores?q=${encodeURIComponent(q)}`),
+  list: (q = "") =>
+    request<{ items: BackendStoreRow[] }>(
+      `/api/v1/admin/stores?q=${encodeURIComponent(q)}`,
+    ),
   suspend: (storeId: string, reason: string) =>
-    request<{ id: string; store_status: string }>(`/api/v1/admin/stores/${storeId}/suspend`, {
-      method: 'POST',
-      body: JSON.stringify({ reason, acknowledged: true }),
-    }),
+    request<{ id: string; store_status: string }>(
+      `/api/v1/admin/stores/${storeId}/suspend`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason, acknowledged: true }),
+      },
+    ),
   unsuspend: (storeId: string, reason: string) =>
-    request<{ id: string; store_status: string }>(`/api/v1/admin/stores/${storeId}/unsuspend`, {
-      method: 'POST',
-      body: JSON.stringify({ reason, acknowledged: true }),
-    }),
-  setAcceptingOrders: (storeId: string, accepting_orders: boolean, reason: string) =>
+    request<{ id: string; store_status: string }>(
+      `/api/v1/admin/stores/${storeId}/unsuspend`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason, acknowledged: true }),
+      },
+    ),
+  setAcceptingOrders: (
+    storeId: string,
+    accepting_orders: boolean,
+    reason: string,
+  ) =>
     request<{ id: string; accepting_orders: boolean }>(
       `/api/v1/admin/stores/${storeId}/accepting-orders`,
       {
-        method: 'PATCH',
+        method: "PATCH",
         body: JSON.stringify({ accepting_orders, reason, acknowledged: true }),
-      }
+      },
     ),
 };
 
 export const adminOrdersApi = {
-  list: (q = '') =>
-    request<{ items: BackendOrderRow[] }>(`/api/v1/admin/orders?q=${encodeURIComponent(q)}`),
+  list: (q = "") =>
+    request<{ items: BackendOrderRow[] }>(
+      `/api/v1/admin/orders?q=${encodeURIComponent(q)}`,
+    ),
 };
 
 export type BackendStaffRow = {
@@ -254,43 +328,47 @@ export type BackendAuditRow = {
 };
 
 export const adminStaffApi = {
-  list: () => request<{ items: BackendStaffRow[] }>('/api/v1/admin/staff'),
-  invite: (email: string, permissions: string[]) =>
-    request<{ user_id: string; state: string }>('/api/v1/admin/staff/invite', {
-      method: 'POST',
-      body: JSON.stringify({ email, permissions, acknowledged: true }),
+  list: () => request<{ items: BackendStaffRow[] }>("/api/v1/admin/staff"),
+  invite: (
+    email: string,
+    permissions: string[],
+    firstName = "Admin",
+    lastName = "Staff",
+    password?: string,
+  ) =>
+    request<{ user_id: string; state: string }>("/api/v1/admin/staff/invite", {
+      method: "POST",
+      body: JSON.stringify({
+        email,
+        permissions,
+        first_name: firstName,
+        last_name: lastName,
+        ...(password ? { password } : {}),
+        acknowledged: true,
+      }),
     }),
   revoke: (userId: string, reason: string) =>
-    request<{ user_id: string; state: string }>(`/api/v1/admin/staff/${userId}/revoke`, {
-      method: 'POST',
-      body: JSON.stringify({ reason, acknowledged: true }),
-    }),
+    request<{ user_id: string; state: string }>(
+      `/api/v1/admin/staff/${userId}/revoke`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason, acknowledged: true }),
+      },
+    ),
 };
 
 export const adminAuditApi = {
-  list: () => request<{ items: BackendAuditRow[] }>('/api/v1/admin/audit'),
+  list: () => request<{ items: BackendAuditRow[] }>("/api/v1/admin/audit"),
 };
 
 export const authApi = {
-  login: async (email: string, password: string) => {
-    const res = await request<{ csrf_token?: string; user?: { id: string; email: string; role: string } }>(
-      '/api/v1/admin/auth/login',
-      {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      }
-    );
-    if (res.csrf_token) cachedCsrf = res.csrf_token;
-    return res;
-  },
-  logout: async () => {
-    const res = await request<{ logged_out: boolean }>('/api/v1/admin/auth/logout', {
-      method: 'POST',
-      body: JSON.stringify({}),
-    });
-    cachedCsrf = null;
-    return res;
-  },
+  logout: () =>
+    request("/api/v1/admin/auth/logout", { method: "POST", body: "{}" }),
+  login: (email: string, password: string) =>
+    request<{ message?: string }>("/api/v1/admin/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
 };
 
 export type BackendDisputeRow = {
@@ -377,62 +455,102 @@ export type BackendPromotionRow = {
 };
 
 export const adminDisputesApi = {
-  list: () => request<{ items: BackendDisputeRow[] }>('/api/v1/admin/disputes'),
+  list: () => request<{ items: BackendDisputeRow[] }>("/api/v1/admin/disputes"),
   assign: (caseId: string, staffUserId: string) =>
-    request<{ case_id: string; staff_user_id: string }>(`/api/v1/admin/disputes/${caseId}/assign`, {
-      method: 'POST',
-      body: JSON.stringify({ staff_user_id: staffUserId, acknowledged: true }),
-    }),
+    request<{ case_id: string; staff_user_id: string }>(
+      `/api/v1/admin/disputes/${caseId}/assign`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          staff_user_id: staffUserId,
+          acknowledged: true,
+        }),
+      },
+    ),
 };
 
 export const adminCatalogApi = {
-  listProducts: (q = '') =>
+  listProducts: (q = "") =>
     request<{ items: BackendCatalogProductRow[] }>(
-      `/api/v1/admin/catalog/products?q=${encodeURIComponent(q)}`
+      `/api/v1/admin/catalog/products?q=${encodeURIComponent(q)}`,
     ),
   listCategories: () =>
-    request<{ items: BackendCatalogCategoryRow[] }>('/api/v1/admin/catalog/categories'),
+    request<{ items: BackendCatalogCategoryRow[] }>(
+      "/api/v1/admin/catalog/categories",
+    ),
   archiveProduct: (productId: string, reason: string) =>
-    request<{ id: string; state: string }>(`/api/v1/admin/catalog/products/${productId}/archive`, {
-      method: 'POST',
-      body: JSON.stringify({ reason, acknowledged: true }),
-    }),
+    request<{ id: string; state: string }>(
+      `/api/v1/admin/catalog/products/${productId}/archive`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason, acknowledged: true }),
+      },
+    ),
   restoreProduct: (productId: string, reason: string) =>
-    request<{ id: string; state: string }>(`/api/v1/admin/catalog/products/${productId}/restore`, {
-      method: 'POST',
-      body: JSON.stringify({ reason, acknowledged: true }),
-    }),
+    request<{ id: string; state: string }>(
+      `/api/v1/admin/catalog/products/${productId}/restore`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          client_id: crypto.randomUUID(),
+          reason,
+          acknowledged: true,
+        }),
+      },
+    ),
 };
 
 export const adminReviewsApi = {
-  list: () => request<{ items: BackendReviewRow[] }>('/api/v1/admin/reviews'),
+  list: () => request<{ items: BackendReviewRow[] }>("/api/v1/admin/reviews"),
 };
 
 export const adminShippingApi = {
   listExceptions: () =>
-    request<{ items: BackendShippingExceptionRow[] }>('/api/v1/admin/shipping/exceptions'),
-  refreshBooking: (bookingId: string, body: { client_id: string; reason: string; acknowledged: boolean }) =>
-    request<{ id: string; result: unknown }>(`/api/v1/admin/shipping/bookings/${bookingId}/refresh`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-  cancelBooking: (bookingId: string, body: { client_id: string; reason: string; acknowledged: boolean }) =>
-    request<{ id: string; outcome: string }>(`/api/v1/admin/shipping/bookings/${bookingId}/cancel`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
+    request<{ items: BackendShippingExceptionRow[] }>(
+      "/api/v1/admin/shipping/exceptions",
+    ),
+  refreshBooking: (
+    bookingId: string,
+    body: { client_id: string; reason: string; acknowledged: boolean },
+  ) =>
+    request<{ id: string; result: unknown }>(
+      `/api/v1/admin/shipping/bookings/${bookingId}/refresh`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
+  cancelBooking: (
+    bookingId: string,
+    body: { client_id: string; reason: string; acknowledged: boolean },
+  ) =>
+    request<{ id: string; outcome: string }>(
+      `/api/v1/admin/shipping/bookings/${bookingId}/cancel`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
 };
 
 export const adminAiApi = {
-  overview: () => request<BackendAiOverview>('/api/v1/admin/ai/overview'),
-  revokeRule: (ruleId: string, body: { client_id: string; reason: string; acknowledged: boolean }) =>
-    request<{ id: string; revoked_at: string }>(`/api/v1/admin/ai/equivalence/${ruleId}/revoke`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
+  overview: () => request<BackendAiOverview>("/api/v1/admin/ai/overview"),
+  revokeRule: (
+    ruleId: string,
+    body: { client_id: string; reason: string; acknowledged: boolean },
+  ) =>
+    request<{ id: string; revoked_at: string }>(
+      `/api/v1/admin/ai/equivalence/${ruleId}/revoke`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
 };
 
 export const adminBenefitsApi = {
-  summary: () => request<BackendBenefitsSummary>('/api/v1/admin/benefits/summary'),
-  listPromotions: () => request<{ items: BackendPromotionRow[] }>('/api/v1/admin/promotions'),
+  summary: () =>
+    request<BackendBenefitsSummary>("/api/v1/admin/benefits/summary"),
+  listPromotions: () =>
+    request<{ items: BackendPromotionRow[] }>("/api/v1/admin/promotions"),
 };
