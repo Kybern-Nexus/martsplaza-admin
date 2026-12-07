@@ -170,6 +170,11 @@ export type BackendOrderRow = {
 
 export const supportAccessApi = {
   status: () => request<SupportAccessStatus>('/api/v1/support/access'),
+  enrollMfa: () =>
+    request<{ secret: string; authenticator_uri: string; expires_in_seconds: number }>(
+      '/api/v1/support/mfa/enroll',
+      { method: 'POST', body: JSON.stringify({}) }
+    ),
   verifyMfa: (code: string) =>
     request<{ mfa_verified: boolean }>('/api/v1/support/mfa/verify', {
       method: 'POST',
