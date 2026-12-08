@@ -32,19 +32,28 @@ export function FinanceView() {
           },
           { label: "Opened", render: (r) => date(r.created_at) },
         ]}
-        actions={(r) =>
-          hasPermission("finance.operate") &&
-          !r.financial_hold &&
-          r.state !== "resolved"
-            ? [
-                {
-                  label: "Close review case",
-                  run: (_row, reason, id) =>
-                    adminFinanceApi.resolveCase(r.id, r.revision, reason, id),
-                },
-              ]
-            : []
-        }
+        actions={(r) => {
+          if (r.state === "resolved") return [];
+          if (r.financial_hold && hasPermission("finance.reconcile")) {
+            return [
+              {
+                label: "Reconcile & clear hold",
+                run: (_row, reason, id) =>
+                  adminFinanceApi.resolveCase(r.id, r.revision, reason, id),
+              },
+            ];
+          }
+          if (!r.financial_hold && hasPermission("finance.operate")) {
+            return [
+              {
+                label: "Close review case",
+                run: (_row, reason, id) =>
+                  adminFinanceApi.resolveCase(r.id, r.revision, reason, id),
+              },
+            ];
+          }
+          return [];
+        }}
       />
       {hasPermission("finance.read", "finance.operate") && (
         <>
