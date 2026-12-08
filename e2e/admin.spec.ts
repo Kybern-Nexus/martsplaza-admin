@@ -358,3 +358,86 @@ test("failed server logout remains explicit and keeps the staff session visible"
     page.getByRole("heading", { name: "MartsPlaza Overview" }),
   ).toBeVisible();
 });
+
+test("held release recheck preserves the hold on inconclusive evidence and resolves only from the server", async ({
+  page,
+}) => {
+  await backend(page, ["finance.read", "finance.operate"], {
+    authenticated: true,
+  });
+  let held = true;
+  let checks = 0;
+  await page.route("**/api/v1/admin/finance/cases", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: "private-case",
+            store_name: "Care Store",
+            target_kind: "release",
+            reason: "release_booking_blocked",
+            state: held ? "open" : "resolved",
+            financial_hold: held,
+            revision: held ? 2 : 3,
+            created_at: expires(),
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(
+    "**/api/v1/admin/finance/cases/*/reconcile-release",
+    (route) => {
+      expect(route.request().postDataJSON().expected_revision).toBe(2);
+      checks++;
+      if (checks === 1)
+        return route.fulfill({
+          json: { status: "review_required", changed: false },
+        });
+      held = false;
+      return route.fulfill({
+        json: { status: "resolved", changed: true, outcome: "already_booked" },
+      });
+    },
+  );
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Admin sections" })
+    .getByRole("button", { name: "Finance & Payouts" })
+    .click();
+  await page
+    .getByRole("button", { name: "Recheck release evidence", exact: true })
+    .click();
+  let dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("textbox")
+    .fill("Verify the already booked provider credit");
+  await dialog.getByRole("checkbox").check();
+  await dialog
+    .getByRole("button", { name: "Recheck release evidence", exact: true })
+    .click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "The financial hold remains in place",
+  );
+  await expect(
+    page.getByText("Held — reconcile provider evidence"),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
+  await page
+    .getByRole("button", { name: "Recheck release evidence", exact: true })
+    .click();
+  dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("textbox")
+    .fill("Provider evidence now available for recheck");
+  await dialog.getByRole("checkbox").check();
+  await dialog
+    .getByRole("button", { name: "Recheck release evidence", exact: true })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("No hold", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Recheck release evidence", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("private-case");
+});

@@ -129,6 +129,31 @@ export const adminFinanceApi = {
         acknowledged: true,
       }),
     }),
+  reconcileReleaseCase: async (
+    caseId: string,
+    revision: number,
+    reason: string,
+    clientId: string,
+  ) => {
+    const result = await request<{
+      status: string;
+      changed: boolean;
+      reason?: string;
+    }>(`/api/v1/admin/finance/cases/${caseId}/reconcile-release`, {
+      method: "POST",
+      body: JSON.stringify({
+        client_id: clientId,
+        expected_revision: revision,
+        reason,
+        acknowledged: true,
+      }),
+    });
+    if (result.status !== "resolved")
+      throw new Error(
+        "Payluk or the local release records still need review. The financial hold remains in place; no release or payout was sent. Refresh the case before another check.",
+      );
+    return result;
+  },
   listReleases: () =>
     request<{ items: BackendReleaseIntent[] }>(
       "/api/v1/admin/finance/releases",

@@ -12,7 +12,7 @@ export function FinanceView() {
     <div className="space-y-6">
       <PageTitle
         title="Finance, Payouts & Refunds"
-        description="Provider-backed release and payout records. Staff actions cannot declare money paid or clear provider-evidence holds."
+        description="Provider-backed release and payout records. A release recheck uses fresh provider evidence and matching booked cash. Staff annotations cannot declare money paid or waive a financial hold."
       />
       <ResourcePanel
         title="Finance cases"
@@ -32,28 +32,34 @@ export function FinanceView() {
           },
           { label: "Opened", render: (r) => date(r.created_at) },
         ]}
-        actions={(r) => {
-          if (r.state === "resolved") return [];
-          if (r.financial_hold && hasPermission("finance.reconcile")) {
-            return [
-              {
-                label: "Reconcile & clear hold",
-                run: (_row, reason, id) =>
-                  adminFinanceApi.resolveCase(r.id, r.revision, reason, id),
-              },
-            ];
-          }
-          if (!r.financial_hold && hasPermission("finance.operate")) {
-            return [
-              {
-                label: "Close review case",
-                run: (_row, reason, id) =>
-                  adminFinanceApi.resolveCase(r.id, r.revision, reason, id),
-              },
-            ];
-          }
-          return [];
-        }}
+        actions={(r) =>
+          hasPermission("finance.operate") &&
+          r.financial_hold &&
+          r.target_kind === "release"
+            ? [
+                {
+                  label: "Recheck release evidence",
+                  run: (_row, reason, id) =>
+                    adminFinanceApi.reconcileReleaseCase(
+                      r.id,
+                      r.revision,
+                      reason,
+                      id,
+                    ),
+                },
+              ]
+            : hasPermission("finance.operate") &&
+                !r.financial_hold &&
+                r.state !== "resolved"
+              ? [
+                  {
+                    label: "Close review case",
+                    run: (_row, reason, id) =>
+                      adminFinanceApi.resolveCase(r.id, r.revision, reason, id),
+                  },
+                ]
+              : []
+        }
       />
       {hasPermission("finance.read", "finance.operate") && (
         <>

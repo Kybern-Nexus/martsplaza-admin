@@ -83,3 +83,14 @@ Migration a02b/a04b preserves existing staff UUIDs and audit records, retires pr
 browser elevations, and links marketplace identities only to exclude personal cases.
 An email collision with conflicting legacy admin UUIDs stops migration for explicit
 operator review; never bypass it by silently merging staff identities.
+
+### Held seller release recovery
+
+In Finance & Payouts, a held release case has **Recheck release evidence**. This
+requires finance.operate, recent MFA, a recorded reason and server confirmation.
+The backend performs fresh Payluk lookups, never another release/payout. It clears
+only an evidence-matched case with a matching native cash booking. Inconclusive
+results stay visibly held. Manual case closing cannot waive a financial hold.
+Deploy Backend migration head `a01u20261208` (including `a01t20261208`) before using this action. The Backend
+`docs/commerce/release-review-recovery.md` runbook covers both affected merchants
+and the trusted-shell alternative.
