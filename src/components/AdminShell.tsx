@@ -196,44 +196,41 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      {/* Main Workspace: Persistent Left Sidebar + Content */}
+      {/* Main Workspace: Locked Hybrid Dark Sidebar + Warm Paper Canvas */}
       <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col lg:flex-row">
         <aside
-          className="w-full shrink-0 border-b lg:w-[240px] lg:border-b-0 lg:border-r"
+          className="w-full shrink-0 border-b lg:w-[252px] lg:border-b-0 lg:border-r"
           style={{
-            backgroundColor: "var(--surface)",
-            borderColor: "var(--line)",
+            backgroundColor: "var(--sidebar-bg)",
+            borderColor: "var(--sidebar-line)",
+            color: "var(--sidebar-ink)",
           }}
         >
           <div
             className="hidden lg:block border-b p-4"
-            style={{ borderColor: "var(--line)" }}
+            style={{ borderColor: "var(--sidebar-line)" }}
           >
             <div className="flex items-center gap-3">
               <div
-                className="flex h-10 w-10 items-center justify-center rounded-xl text-sm font-bold"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-sm font-extrabold"
                 style={{
-                  backgroundColor: "var(--featured-surface)",
-                  color: "var(--lime)",
+                  backgroundColor: "rgba(225, 226, 142, 0.14)",
+                  color: "#e1e28e",
+                  border: "1px solid rgba(225, 226, 142, 0.22)",
                 }}
               >
                 {actorName
                   .split(" ")
                   .map((p) => p[0])
                   .join("")
-                  .slice(0, 2)}
+                  .slice(0, 2)
+                  .toUpperCase()}
               </div>
               <div className="min-w-0">
-                <div
-                  className="truncate text-sm font-bold"
-                  style={{ color: "var(--ink)" }}
-                >
+                <div className="truncate text-sm font-bold text-[#f2f3ec]">
                   {actorName}
                 </div>
-                <div
-                  className="truncate text-xs"
-                  style={{ color: "var(--orange)" }}
-                >
+                <div className="truncate text-xs font-medium text-[#e1e28e]">
                   {activeRole}
                 </div>
               </div>
@@ -251,16 +248,18 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveSection(item.id)}
-                  className="flex shrink-0 items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors cursor-pointer"
+                  className="flex shrink-0 items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-semibold transition-colors cursor-pointer"
                   style={{
-                    backgroundColor: active ? "var(--peach)" : "transparent",
-                    color: active ? "var(--orange)" : "var(--ink)",
+                    backgroundColor: active
+                      ? "rgba(225, 226, 142, 0.14)"
+                      : "transparent",
+                    color: active ? "#e1e28e" : "var(--sidebar-muted)",
                   }}
                 >
                   <span className="flex items-center gap-2.5 whitespace-nowrap">
                     <span
                       style={{
-                        color: active ? "var(--orange)" : "var(--muted)",
+                        color: active ? "#e1e28e" : "var(--sidebar-muted)",
                       }}
                     >
                       {item.icon}
@@ -272,9 +271,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                       className="rounded-full px-2 py-0.5 text-[11px] font-bold"
                       style={{
                         backgroundColor: active
-                          ? "var(--orange)"
-                          : "var(--red-soft)",
-                        color: active ? "#ffffff" : "var(--red)",
+                          ? "#e1e28e"
+                          : "rgba(255, 170, 163, 0.18)",
+                        color: active ? "#1a1a1a" : "#ffaaa3",
                       }}
                     >
                       {item.badge}
@@ -288,23 +287,20 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <div
             className="hidden lg:block m-3 rounded-xl p-3 text-xs"
             style={{
-              backgroundColor: "var(--paper)",
-              border: "1px solid var(--line)",
+              backgroundColor: "rgba(255, 255, 255, 0.04)",
+              border: "1px solid var(--sidebar-line)",
             }}
           >
-            <div
-              className="flex items-center gap-1.5 font-semibold"
-              style={{ color: "var(--ink)" }}
-            >
-              <ShoppingBag size={14} style={{ color: "var(--orange)" }} />
+            <div className="flex items-center gap-1.5 font-semibold text-[#f2f3ec]">
+              <ShoppingBag size={14} style={{ color: "#e1e28e" }} />
               Role-Based Access
             </div>
             <p
               className="mt-1 leading-relaxed"
-              style={{ color: "var(--muted)" }}
+              style={{ color: "var(--sidebar-muted)" }}
             >
               Showing {visibleNav.length} of 9 sections permitted for{" "}
-              <strong>{activeRole}</strong>.
+              <strong className="text-[#f2f3ec]">{activeRole}</strong>.
             </p>
           </div>
         </aside>

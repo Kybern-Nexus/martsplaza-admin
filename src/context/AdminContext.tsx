@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   ApiError,
   authApi,
@@ -20,7 +21,26 @@ import {
 } from "../utils/permissions";
 import type { AdminSection } from "../types/admin";
 
+const ALL_SECTIONS: AdminSection[] = [
+  "overview",
+  "buyers",
+  "merchants",
+  "orders",
+  "disputes",
+  "finance",
+  "catalog",
+  "marts",
+  "team",
+];
+
+function sectionFromPath(pathname: string): AdminSection | null {
+  const seg = pathname.replace(/^\/+/, "").split("/")[0] as AdminSection;
+  return ALL_SECTIONS.includes(seg) ? seg : null;
+}
+
 function useStaffSession() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [access, setAccess] = useState<SupportAccessStatus | null>(null);
   const [initializing, setInitializing] = useState(true);
   const [sessionError, setSessionError] = useState("");
@@ -29,7 +49,6 @@ function useStaffSession() {
       ? "dark"
       : "light",
   );
-  const [activeSection, setSection] = useState<AdminSection>("overview");
   const [globalSearch, setGlobalSearch] = useState("");
   const epoch = useRef(0);
   const refreshAccess = useCallback(async () => {
@@ -102,18 +121,21 @@ function useStaffSession() {
   }, [access?.mfa_expires_at, access?.mfa_verified]);
   const currentAdmin =
     mfaValid && access ? { id: access.user_id, name: access.staff_name } : null;
+  const routeSection = sectionFromPath(location.pathname);
+  const activeSection =
+    routeSection && allowedSections.includes(routeSection)
+      ? routeSection
+      : allowedSections[0];
   return {
     access,
     initializing,
     sessionError,
     currentAdmin,
     allowedSections,
-    activeSection: allowedSections.includes(activeSection)
-      ? activeSection
-      : allowedSections[0],
+    activeSection,
     setActiveSection: (s: AdminSection) => {
       if (allowedSections.includes(s)) {
-        setSection(s);
+        navigate(`/${s}`);
         setGlobalSearch("");
       }
     },

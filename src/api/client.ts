@@ -105,6 +105,10 @@ export type BackendPayout = {
 };
 
 export const adminFinanceApi = {
+  ledgerSummary: () =>
+    request<{ accounts?: Record<string, string | number>; balances?: Record<string, string | number> }>(
+      "/api/v1/admin/finance/ledger/summary",
+    ),
   listCases: (holdOnly = false) =>
     request<{ items: BackendFinanceCase[] }>(
       `/api/v1/admin/finance/cases${holdOnly ? "?hold_only=true" : ""}`,
@@ -578,4 +582,162 @@ export const adminBenefitsApi = {
     request<BackendBenefitsSummary>("/api/v1/admin/benefits/summary"),
   listPromotions: () =>
     request<{ items: BackendPromotionRow[] }>("/api/v1/admin/promotions"),
+};
+
+export type BackendFinancialExceptions = {
+  bank_reviews: {
+    id: string;
+    store_id: string;
+    store_name: string;
+    owner_type: string;
+    state: string;
+    attempts: number;
+    reason: string | null;
+    created_at: string;
+  }[];
+  capture_reviews: {
+    attempt_id: string;
+    order_reference: string;
+    state: string;
+    phase: string;
+    attempts: number;
+    reason: string | null;
+    updated_at: string;
+  }[];
+};
+
+export const adminControlsApi = {
+  resetStaffMfa: (userId: string, reason: string) =>
+    request<{ user_id: string; mfa_reset: boolean; version: number }>(
+      `/api/v1/admin/staff/${userId}/reset-mfa`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason, acknowledged: true }),
+      },
+    ),
+  editStaffPermissions: (
+    userId: string,
+    permissions: string[],
+    reason: string,
+  ) =>
+    request<{ user_id: string; permissions: string[]; version: number }>(
+      `/api/v1/admin/staff/${userId}/permissions`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ permissions, reason, acknowledged: true }),
+      },
+    ),
+  reassignDispute: (
+    caseId: string,
+    staffUserId: string | null,
+    reason: string,
+  ) =>
+    request<{ case_id: string; staff_user_id: string | null }>(
+      `/api/v1/admin/disputes/${caseId}/reassign`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          staff_user_id: staffUserId,
+          reason,
+          acknowledged: true,
+        }),
+      },
+    ),
+  markReturnDelivered: (
+    caseId: string,
+    body: {
+      client_id: string;
+      arrangement_id: string;
+      provider: string;
+      evidence_reference: string;
+      delivered_at: string;
+      reason: string;
+      acknowledged: boolean;
+    },
+  ) =>
+    request<{ case_id: string; event_id: string; due_at: string }>(
+      `/api/v1/admin/disputes/${caseId}/return-delivered`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
+  revokeMediaAsset: (assetId: string, reason: string) =>
+    request<{ asset_id: string; state: string }>(
+      `/api/v1/admin/media/${assetId}/revoke`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason, acknowledged: true }),
+      },
+    ),
+  listFinancialExceptions: () =>
+    request<BackendFinancialExceptions>("/api/v1/admin/finance/exceptions"),
+  requeueSellerBankReview: (
+    profileId: string,
+    reason: string,
+    clientId = crypto.randomUUID(),
+  ) =>
+    request<{ id: string; state: string; attempts: number }>(
+      `/api/v1/admin/finance/bank-profiles/${profileId}/review`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          client_id: clientId,
+          reason,
+          acknowledged: true,
+        }),
+      },
+    ),
+  resumeCaptureLookup: (
+    attemptId: string,
+    reason: string,
+    clientId = crypto.randomUUID(),
+  ) =>
+    request<{ attempt_id: string; state: string; next_at: string }>(
+      `/api/v1/admin/finance/captures/${attemptId}/resume-lookup`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          client_id: clientId,
+          reason,
+          acknowledged: true,
+        }),
+      },
+    ),
+  normalizeCategory: (
+    sourceCategory: string,
+    targetCategory: string,
+    reason: string,
+  ) =>
+    request<{
+      source_category: string;
+      target_category: string;
+      updated_count: number;
+    }>("/api/v1/admin/catalog/categories/normalize", {
+      method: "POST",
+      body: JSON.stringify({
+        source_category: sourceCategory,
+        target_category: targetCategory,
+        reason,
+        acknowledged: true,
+      }),
+    }),
+  publishAnnouncement: (body: {
+    title: string;
+    body: string;
+    audience: "all" | "buyers" | "merchants";
+  }) =>
+    request<{
+      event_id: string;
+      title: string;
+      audience: string;
+      published_at: string;
+    }>("/api/v1/admin/announcements", {
+      method: "POST",
+      body: JSON.stringify({ ...body, acknowledged: true }),
+    }),
+  auditExportUrl: (limit = 1000) =>
+    `${API_BASE}/api/v1/admin/audit/export?limit=${limit}`,
+  ledgerExportUrl: (limit = 1000) =>
+    `${API_BASE}/api/v1/admin/finance/ledger/export?limit=${limit}`,
 };

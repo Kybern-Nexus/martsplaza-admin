@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
 import { AlertTriangle, X } from "lucide-react";
+import { useEffect, useState } from "react";
 
 interface ConfirmActionModalProps {
   open: boolean;
@@ -37,19 +37,32 @@ export function ConfirmActionModal({
     }
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy) onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, busy, onClose]);
+
   if (!open) return null;
 
-  const canSubmit = reason.trim().length >= 8 && checked;
+  const trimmedLen = reason.trim().length;
+  const canSubmit = trimmedLen >= 8 && checked;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-[2px]"
       style={{ backgroundColor: "rgba(20, 25, 22, 0.58)" }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-modal-title"
     >
-      <div className="mp-card w-full max-w-lg p-6 shadow-xl">
+      <div
+        className="mp-card w-full max-w-lg p-6 shadow-2xl"
+        style={{ backgroundColor: "var(--surface)" }}
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div
@@ -63,13 +76,16 @@ export function ConfirmActionModal({
             >
               <AlertTriangle size={20} />
             </div>
-            <h3
-              id="confirm-modal-title"
-              className="text-lg font-bold"
-              style={{ color: "var(--ink)" }}
-            >
-              {title}
-            </h3>
+            <div>
+              <p className="mp-eyebrow">Audited Action</p>
+              <h3
+                id="confirm-modal-title"
+                className="text-lg font-extrabold tracking-tight"
+                style={{ color: "var(--ink)" }}
+              >
+                {title}
+              </h3>
+            </div>
           </div>
           <button
             type="button"
@@ -90,26 +106,36 @@ export function ConfirmActionModal({
           {description}
         </p>
 
-        <div className="mt-4">
-          <label
-            className="block text-xs font-semibold uppercase tracking-wide"
-            style={{ color: "var(--ink)" }}
-          >
-            Reason (required)
-          </label>
+        <div className="mt-5">
+          <div className="flex items-center justify-between">
+            <label
+              htmlFor="confirm-action-reason"
+              className="block text-xs font-bold uppercase tracking-wide"
+              style={{ color: "var(--ink)" }}
+            >
+              Reason (required)
+            </label>
+            <span
+              className="text-[11px] font-semibold tabular-nums"
+              style={{ color: trimmedLen >= 8 ? "var(--green)" : "var(--muted)" }}
+            >
+              {trimmedLen}/8 min chars
+            </span>
+          </div>
           <textarea
-            className="mp-input mt-1.5 min-h-[88px] resize-y"
+            id="confirm-action-reason"
+            className="mp-input mt-1.5 min-h-[92px] resize-y"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder={reasonPlaceholder}
           />
           <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
-            Minimum 8 characters — permanently recorded in the Activity Log.
+            Permanently recorded in the immutable Activity Log.
           </p>
         </div>
 
         <label
-          className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl p-3 text-xs"
+          className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl p-3.5 text-xs"
           style={{
             backgroundColor: "var(--paper)",
             border: "1px solid var(--line)",
@@ -127,13 +153,18 @@ export function ConfirmActionModal({
         {error && (
           <p
             role="alert"
-            className="mt-3 text-sm"
-            style={{ color: "var(--red)" }}
+            className="mt-3 rounded-xl border px-3.5 py-2.5 text-xs font-semibold"
+            style={{
+              backgroundColor: "var(--red-soft)",
+              borderColor: "var(--red)",
+              color: "var(--red)",
+            }}
           >
             {error}
           </p>
         )}
-        <div className="mt-5 flex flex-wrap justify-end gap-2.5">
+
+        <div className="mt-6 flex flex-wrap justify-end gap-2.5">
           <button
             type="button"
             autoFocus
