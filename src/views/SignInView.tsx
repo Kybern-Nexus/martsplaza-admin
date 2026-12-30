@@ -143,9 +143,9 @@ export function SignInView() {
           }}
         >
           <div className="space-y-2 mb-7">
-            <p className="mp-eyebrow">Staff Sign In</p>
+            <p className="mp-eyebrow">Admin Control Room</p>
             <h2 className="text-2xl font-extrabold tracking-tight" style={{ color: "var(--ink)" }}>
-              Sign in to Admin Portal
+              Staff sign in
             </h2>
             <p className="text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
               Enter your MartsPlaza work email and password to continue.
@@ -224,7 +224,7 @@ export function SignInView() {
               disabled={busy}
               className="mp-btn-primary w-full h-11 mt-2 inline-flex items-center justify-center gap-2 text-sm font-bold cursor-pointer"
             >
-              <span>{busy ? "Signing in…" : "Sign in"}</span>
+              <span>{busy ? "Signing in…" : "Continue to verification"}</span>
               {!busy && <ArrowRight size={16} />}
             </button>
           </form>

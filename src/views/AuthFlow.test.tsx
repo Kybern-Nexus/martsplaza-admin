@@ -36,12 +36,12 @@ describe("Separated Admin Sign-In and MFA Verification Flow", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("heading", { name: /sign in to admin portal/i }),
+        screen.getByRole("heading", { name: /staff sign in/i }),
       ).toBeInTheDocument();
     });
     expect(screen.getByLabelText(/work email/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^password$/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/6-digit authentication code/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/6-digit authenticator code/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/1\. Staff Password/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/2\. Local TOTP MFA/i)).not.toBeInTheDocument();
   });
@@ -68,11 +68,11 @@ describe("Separated Admin Sign-In and MFA Verification Flow", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("heading", { name: /two-factor verification/i }),
+        screen.getByRole("heading", { name: /verify staff access/i }),
       ).toBeInTheDocument();
     });
     expect(screen.getByText("Adaeze Ops")).toBeInTheDocument();
-    expect(screen.getByLabelText(/6-digit authentication code/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/6-digit authenticator code/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/work email/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^password$/i)).not.toBeInTheDocument();
   });
@@ -99,12 +99,12 @@ describe("Separated Admin Sign-In and MFA Verification Flow", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("heading", { name: /set up two-factor authentication/i }),
+        screen.getByRole("heading", { name: /verify staff access/i }),
       ).toBeInTheDocument();
     });
     expect(
-      screen.getByRole("button", { name: /generate authenticator qr/i }),
+      screen.getByRole("button", { name: /set up authenticator/i }),
     ).toBeInTheDocument();
-    expect(screen.queryByLabelText(/6-digit authentication code/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/6-digit authenticator code/i)).not.toBeInTheDocument();
   });
 });

@@ -30,7 +30,7 @@ describe("Admin Router & RBAC Guards", () => {
     );
     await waitFor(() => {
       expect(
-        screen.getByRole("heading", { name: /sign in to admin portal/i }),
+        screen.getByRole("heading", { name: /staff sign in/i }),
       ).toBeInTheDocument();
     });
   });

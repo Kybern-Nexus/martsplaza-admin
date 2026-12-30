@@ -63,7 +63,7 @@ export function OverviewView() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageTitle
-          title="Executive Overview"
+          title="MartsPlaza Overview"
           description="Live marketplace GMV, active store pulse, and operational items requiring human judgment."
         />
         <button
@@ -93,7 +93,6 @@ export function OverviewView() {
       ) : isError ? (
         <div className="space-y-4">
           <div
-            role="alert"
             className="mp-card flex flex-wrap items-center justify-between gap-4 p-5"
             style={{
               borderColor: "var(--red)",
@@ -107,7 +106,7 @@ export function OverviewView() {
               >
                 Live overview metrics are temporarily unavailable
               </p>
-              <p className="text-xs" style={{ color: "var(--muted)" }}>
+              <p role="alert" className="text-xs" style={{ color: "var(--muted)" }}>
                 {error instanceof Error
                   ? error.message
                   : "Unable to load overview data. Never inferring zero balances."}

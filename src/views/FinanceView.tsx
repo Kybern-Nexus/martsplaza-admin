@@ -216,14 +216,14 @@ export function FinanceView() {
             <div className="grid gap-4 lg:grid-cols-2">
               <div className="space-y-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--muted)" }}>
-                  Seller Bank Reviews ({exceptionsQuery.data.bank_reviews.length})
+                  Seller Bank Reviews ({(exceptionsQuery.data.bank_reviews ?? []).length})
                 </h3>
-                {exceptionsQuery.data.bank_reviews.length === 0 ? (
+                {(exceptionsQuery.data.bank_reviews ?? []).length === 0 ? (
                   <p className="text-xs" style={{ color: "var(--muted)" }}>
                     No bank profiles awaiting manual review.
                   </p>
                 ) : (
-                  exceptionsQuery.data.bank_reviews.map((b) => (
+                  (exceptionsQuery.data.bank_reviews ?? []).map((b) => (
                     <div
                       key={b.id}
                       className="rounded-xl border p-3 flex flex-wrap items-center justify-between gap-2"
@@ -253,14 +253,14 @@ export function FinanceView() {
 
               <div className="space-y-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--muted)" }}>
-                  Exhausted Capture Reviews ({exceptionsQuery.data.capture_reviews.length})
+                  Exhausted Capture Reviews ({(exceptionsQuery.data.capture_reviews ?? []).length})
                 </h3>
-                {exceptionsQuery.data.capture_reviews.length === 0 ? (
+                {(exceptionsQuery.data.capture_reviews ?? []).length === 0 ? (
                   <p className="text-xs" style={{ color: "var(--muted)" }}>
                     No payment captures awaiting manual review.
                   </p>
                 ) : (
-                  exceptionsQuery.data.capture_reviews.map((c) => (
+                  (exceptionsQuery.data.capture_reviews ?? []).map((c) => (
                     <div
                       key={c.attempt_id}
                       className="rounded-xl border p-3 flex flex-wrap items-center justify-between gap-2"

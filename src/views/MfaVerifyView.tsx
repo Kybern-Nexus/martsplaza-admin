@@ -127,9 +127,7 @@ export function MfaVerifyView() {
               className="text-2xl font-extrabold tracking-tight"
               style={{ color: "var(--ink)" }}
             >
-              {isInvited
-                ? "Set up two-factor authentication"
-                : "Two-factor verification"}
+              Verify staff access
             </h1>
             <p className="text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
               {isInvited
@@ -171,7 +169,7 @@ export function MfaVerifyView() {
                 onClick={() => void startEnrollment()}
                 className="mp-btn-secondary w-full text-sm font-bold cursor-pointer"
               >
-                {busy ? "Generating QR code…" : "Generate authenticator QR"}
+                {busy ? "Generating QR code…" : "Set up authenticator"}
               </button>
             </div>
           )}
@@ -235,7 +233,7 @@ export function MfaVerifyView() {
                   className="block text-sm font-semibold mb-1.5"
                   style={{ color: "var(--ink)" }}
                 >
-                  6-digit authentication code
+                  6-digit authenticator code
                 </label>
                 <input
                   id="totp-code"
@@ -258,7 +256,7 @@ export function MfaVerifyView() {
                 disabled={busy || code.length !== 6}
                 className="mp-btn-primary w-full h-11 text-sm font-bold cursor-pointer"
               >
-                {busy ? "Verifying…" : "Verify and continue"}
+                {busy ? "Verifying…" : "Verify and open dashboard"}
               </button>
             </form>
           )}
