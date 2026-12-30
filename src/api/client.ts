@@ -154,7 +154,7 @@ export const adminFinanceApi = {
     });
     if (result.status !== "resolved")
       throw new Error(
-        "Payluk or the local release records still need review. The financial hold remains in place; no release or payout was sent. Refresh the case before another check.",
+        "The payment provider or local release records still need review. The financial hold remains in place; no release or payout was sent. Refresh the case before another check.",
       );
     return result;
   },
