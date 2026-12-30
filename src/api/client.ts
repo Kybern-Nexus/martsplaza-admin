@@ -675,7 +675,7 @@ export const adminControlsApi = {
   requeueSellerBankReview: (
     profileId: string,
     reason: string,
-    clientId = crypto.randomUUID(),
+    clientId: string = crypto.randomUUID(),
   ) =>
     request<{ id: string; state: string; attempts: number }>(
       `/api/v1/admin/finance/bank-profiles/${profileId}/review`,
@@ -691,7 +691,7 @@ export const adminControlsApi = {
   resumeCaptureLookup: (
     attemptId: string,
     reason: string,
-    clientId = crypto.randomUUID(),
+    clientId: string = crypto.randomUUID(),
   ) =>
     request<{ attempt_id: string; state: string; next_at: string }>(
       `/api/v1/admin/finance/captures/${attemptId}/resume-lookup`,
@@ -740,4 +740,147 @@ export const adminControlsApi = {
     `${API_BASE}/api/v1/admin/audit/export?limit=${limit}`,
   ledgerExportUrl: (limit = 1000) =>
     `${API_BASE}/api/v1/admin/finance/ledger/export?limit=${limit}`,
+};
+
+export type SupportCaseQueueItem = {
+  id: string;
+  reference: string;
+  store_name: string;
+  buyer_name: string;
+  opened_at: string;
+  escalation_due_at: string;
+};
+
+export type SupportCaseEntry = {
+  id: string;
+  sequence: number;
+  actor_role: string;
+  kind: string;
+  body?: string | null;
+  statement?: string | null;
+  occurred_at: string;
+  evidence?: Array<{ id: string; content_type?: string; label?: string }>;
+};
+
+export type SupportCaseItem = {
+  item_id: string;
+  product_name?: string;
+  quantity: string | number;
+  held_minor?: string | number;
+};
+
+export type SupportCaseDetail = {
+  id: string;
+  reference: string;
+  status?: string;
+  reason?: string;
+  store_name?: string;
+  case_version: string;
+  requires_return_resolution?: boolean;
+  items?: SupportCaseItem[];
+  entries?: SupportCaseEntry[];
+  returns?: Array<{ id: string; state?: string; provider?: string }>;
+  reviews?: Array<{ id: string; state?: string; reason?: string }>;
+};
+
+export const supportCasesApi = {
+  list: (q = "", page = 1) =>
+    request<{ total: number; page: number; size: number; items: SupportCaseQueueItem[] }>(
+      `/api/v1/support/cases?page=${page}&q=${encodeURIComponent(q)}`,
+    ),
+  read: (caseId: string, page = 1) =>
+    request<SupportCaseDetail>(
+      `/api/v1/support/cases/${caseId}?page=${page}`,
+    ),
+  submitDecision: (
+    caseId: string,
+    body: {
+      command_id: string;
+      expected_version: string;
+      outcome: string;
+      note: string;
+      items?: Array<{ item_id: string; outcome: string; refund_minor?: number }>;
+    },
+  ) =>
+    request<Record<string, unknown>>(
+      `/api/v1/support/cases/${caseId}/decisions`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
+  submitReviewDecision: (
+    caseId: string,
+    reviewId: string,
+    body: {
+      command_id: string;
+      expected_version: string;
+      decision: string;
+      note: string;
+    },
+  ) =>
+    request<Record<string, unknown>>(
+      `/api/v1/support/cases/${caseId}/reviews/${reviewId}`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
+  evidenceUrl: (caseId: string, evidenceId: string) =>
+    `${API_BASE}/api/v1/support/cases/${caseId}/evidence/${evidenceId}`,
+};
+
+export type SupportWorkItem = {
+  id: string;
+  reference: string;
+  kind: string;
+  state: string;
+  store_name?: string;
+  created_at: string;
+};
+
+export type SupportWorkDetail = {
+  id: string;
+  reference: string;
+  kind: string;
+  version: string;
+  review?: {
+    id: string;
+    rating: number;
+    body: string;
+    state: string;
+    store_name?: string;
+    photos?: Array<{ id: string }>;
+    comments?: Array<{ id: string; body: string; state: string }>;
+  };
+};
+
+export const supportWorkApi = {
+  list: (page = 1) =>
+    request<{ total: number; page: number; items: SupportWorkItem[] }>(
+      `/api/v1/support/work?page=${page}`,
+    ),
+  read: (ident: string, commentsPage = 1) =>
+    request<SupportWorkDetail>(
+      `/api/v1/support/work/${ident}?comments_page=${commentsPage}`,
+    ),
+  moderate: (
+    ident: string,
+    body: {
+      command_id: string;
+      expected_version: string;
+      comment_id?: string | null;
+      action: "hide" | "restore" | "no_action";
+      reason: "personal_information" | "spam" | "threats" | "abuse" | "no_violation";
+    },
+  ) =>
+    request<Record<string, unknown>>(
+      `/api/v1/support/work/${ident}/moderation`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
+  photoUrl: (ident: string, photoId: string) =>
+    `${API_BASE}/api/v1/support/work/${ident}/photos/${photoId}`,
 };

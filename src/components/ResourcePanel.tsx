@@ -60,7 +60,8 @@ export function useResource<T>(load: () => Promise<T>, enabled = true) {
 type Action<T> = {
   label: string;
   destructive?: boolean;
-  run: (row: T, reason: string, clientId: string) => Promise<unknown>;
+  onClick?: (row: T) => void;
+  run?: (row: T, reason: string, clientId: string) => Promise<unknown>;
 };
 
 export function ResourcePanel<T>({
@@ -269,13 +270,17 @@ export function ResourcePanel<T>({
                                       color: "var(--ink)",
                                     }
                               }
-                              onClick={() =>
+                              onClick={() => {
+                                if (action.onClick) {
+                                  action.onClick(row);
+                                  return;
+                                }
                                 setSelection({
                                   row,
                                   action,
                                   clientId: crypto.randomUUID(),
-                                })
-                              }
+                                });
+                              }}
                             >
                               {action.label}
                             </button>
@@ -303,7 +308,7 @@ export function ResourcePanel<T>({
         destructive={selection?.action.destructive}
         onClose={() => setSelection(null)}
         onConfirm={async (reason) => {
-          if (!selection) return;
+          if (!selection?.action.run) return;
           await selection.action.run(selection.row, reason, selection.clientId);
           await resource.reload();
         }}

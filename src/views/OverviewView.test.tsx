@@ -70,7 +70,7 @@ describe("OverviewView", () => {
     expect(screen.getByText("42")).toBeInTheDocument();
     expect(screen.getByText("12")).toBeInTheDocument();
     expect(screen.getByText("340")).toBeInTheDocument();
-    expect(screen.getByText(/3 active items awaiting staff attention/i)).toBeInTheDocument();
+    expect(screen.getByText(/3 open items/i)).toBeInTheDocument();
   });
 
   it("shows — Unavailable (and never ₦0) when overview API fails", async () => {

@@ -113,7 +113,16 @@ textarea {
 .mp-card {
   background-color: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 20px;
+}
+
+.mp-editorial-canvas {
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(circle at 8% 4%, rgba(217, 108, 6, 0.09) 0%, transparent 32%),
+    radial-gradient(circle at 92% 12%, rgba(225, 226, 142, 0.16) 0%, transparent 34%),
+    radial-gradient(color-mix(in srgb, var(--line-strong) 24%, transparent) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 22px 22px;
 }
 
 .mp-featured-card {
@@ -161,14 +170,15 @@ textarea {
 }
 
 .mp-btn-danger {
-  background-color: var(--red);
-  color: #ffffff;
-  border: 1px solid transparent;
+  background-color: var(--red-soft);
+  color: var(--red);
+  border: 1px solid var(--red);
   border-radius: 10px;
   font-weight: 600;
   font-size: 14px;
   padding: 8px 14px;
   cursor: pointer;
+  transition: opacity 0.15s ease;
 }
 
 .mp-btn-danger:hover:not(:disabled) {

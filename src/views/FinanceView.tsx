@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { adminControlsApi, adminFinanceApi } from "../api/client";
+import { ConfirmActionModal } from "../components/ConfirmActionModal";
 import {
   PageTitle,
   ResourcePanel,
@@ -23,11 +24,18 @@ const LEDGER_LABELS: Record<string, string> = {
   taxes_payable: "Taxes Payable",
 };
 
+type FinanceTab = "all" | "cases" | "ledger" | "settlements" | "exceptions";
+
 export function FinanceView() {
   const { hasPermission } = useAdmin();
   const queryClient = useQueryClient();
+  const [tab, setTab] = useState<FinanceTab>("all");
   const [actionMsg, setActionMsg] = useState("");
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [exceptionDrawer, setExceptionDrawer] = useState<
+    | { kind: "bank"; id: string; storeName: string }
+    | { kind: "capture"; id: string; orderRef: string }
+    | null
+  >(null);
 
   const ledgerQuery = useQuery({
     queryKey: ["admin-ledger-summary"],
@@ -43,52 +51,6 @@ export function FinanceView() {
 
   const rawAccounts =
     ledgerQuery.data?.accounts ?? ledgerQuery.data?.balances ?? null;
-
-  async function handleRequeueBank(profileId: string) {
-    const reason = window.prompt(
-      "Enter audit reason to re-queue seller bank verification (min 5 chars):",
-    );
-    if (!reason || reason.trim().length < 5) return;
-    setBusyId(profileId);
-    setActionMsg("");
-    try {
-      await adminControlsApi.requeueSellerBankReview(profileId, reason.trim());
-      setActionMsg("Seller bank profile re-queued for provider verification.");
-      await queryClient.invalidateQueries({
-        queryKey: ["admin-finance-exceptions"],
-      });
-    } catch (err) {
-      setActionMsg(
-        err instanceof Error ? err.message : "Unable to re-queue bank review.",
-      );
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function handleResumeCapture(attemptId: string) {
-    const reason = window.prompt(
-      "Enter audit reason to resume capture verification lookup (min 5 chars):",
-    );
-    if (!reason || reason.trim().length < 5) return;
-    setBusyId(attemptId);
-    setActionMsg("");
-    try {
-      await adminControlsApi.resumeCaptureLookup(attemptId, reason.trim());
-      setActionMsg("Capture checkpoint re-queued for provider lookup.");
-      await queryClient.invalidateQueries({
-        queryKey: ["admin-finance-exceptions"],
-      });
-    } catch (err) {
-      setActionMsg(
-        err instanceof Error
-          ? err.message
-          : "Unable to resume capture verification.",
-      );
-    } finally {
-      setBusyId(null);
-    }
-  }
 
   return (
     <div className="space-y-6">
@@ -117,8 +79,62 @@ export function FinanceView() {
         </p>
       )}
 
+      {/* Clean Workbench Filter Tabs */}
+      <div
+        role="tablist"
+        aria-label="Finance workbench views"
+        className="inline-flex flex-wrap gap-1.5 p-1 rounded-2xl border"
+        style={{
+          backgroundColor: "var(--surface)",
+          borderColor: "var(--line)",
+        }}
+      >
+        {(
+          [
+            { id: "all", label: "All Finance" },
+            { id: "cases", label: "Cases & Holds" },
+            { id: "ledger", label: "10-Account Ledger" },
+            { id: "settlements", label: "Releases & Payouts" },
+            {
+              id: "exceptions",
+              label: `Exhausted Exceptions${
+                exceptionsQuery.data
+                  ? ` (${
+                      (exceptionsQuery.data.bank_reviews ?? []).length +
+                      (exceptionsQuery.data.capture_reviews ?? []).length
+                    })`
+                  : ""
+              }`,
+            },
+          ] as { id: FinanceTab; label: string }[]
+        ).map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setTab(item.id)}
+              className="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              style={
+                active
+                  ? {
+                      backgroundColor: "var(--featured-surface)",
+                      color: "#E1E28E",
+                    }
+                  : { color: "var(--muted)" }
+              }
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
       {/* 10-Account Ledger Summary */}
-      {hasPermission("finance.read", "finance.operate") && (
+      {(tab === "all" || tab === "ledger") &&
+        hasPermission("finance.read", "finance.operate") && (
         <section className="space-y-3" aria-label="10-Account Ledger Summary">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-extrabold">
@@ -184,7 +200,8 @@ export function FinanceView() {
       )}
 
       {/* Exhausted Financial Exceptions (Section 2B #6) */}
-      {hasPermission("finance.read", "finance.operate") && (
+      {(tab === "all" || tab === "exceptions") &&
+        hasPermission("finance.read", "finance.operate") && (
         <section
           className="mp-card p-5 space-y-4"
           aria-label="Exhausted financial exceptions"
@@ -239,11 +256,16 @@ export function FinanceView() {
                       {hasPermission("finance.operate") && (
                         <button
                           type="button"
-                          disabled={busyId === b.id}
-                          onClick={() => void handleRequeueBank(b.id)}
+                          onClick={() =>
+                            setExceptionDrawer({
+                              kind: "bank",
+                              id: b.id,
+                              storeName: b.store_name,
+                            })
+                          }
                           className="mp-btn-secondary text-xs font-bold cursor-pointer"
                         >
-                          {busyId === b.id ? "Re-queueing…" : "Re-queue check"}
+                          Re-queue check
                         </button>
                       )}
                     </div>
@@ -278,13 +300,16 @@ export function FinanceView() {
                       {hasPermission("finance.operate") && (
                         <button
                           type="button"
-                          disabled={busyId === c.attempt_id}
-                          onClick={() => void handleResumeCapture(c.attempt_id)}
+                          onClick={() =>
+                            setExceptionDrawer({
+                              kind: "capture",
+                              id: c.attempt_id,
+                              orderRef: c.order_reference,
+                            })
+                          }
                           className="mp-btn-secondary text-xs font-bold cursor-pointer"
                         >
-                          {busyId === c.attempt_id
-                            ? "Resuming…"
-                            : "Resume lookup"}
+                          Resume lookup
                         </button>
                       )}
                     </div>
@@ -296,8 +321,9 @@ export function FinanceView() {
         </section>
       )}
 
-      <ResourcePanel
-        title="Finance cases"
+      {(tab === "all" || tab === "cases") && (
+        <ResourcePanel
+          title="Finance cases"
         load={() => adminFinanceApi.listCases(false)}
         name={(r) => `${r.store_name} ${r.target_kind} case`}
         columns={[
@@ -343,8 +369,10 @@ export function FinanceView() {
               : []
         }
       />
+      )}
 
-      {hasPermission("finance.read", "finance.operate") && (
+      {(tab === "all" || tab === "settlements") &&
+        hasPermission("finance.read", "finance.operate") && (
         <>
           <ResourcePanel
             title="Seller releases"
@@ -409,6 +437,50 @@ export function FinanceView() {
           />
         </>
       )}
+      <ConfirmActionModal
+        open={Boolean(exceptionDrawer)}
+        title={
+          exceptionDrawer?.kind === "bank"
+            ? "Re-queue seller bank verification"
+            : "Resume capture verification lookup"
+        }
+        description={
+          exceptionDrawer?.kind === "bank"
+            ? `Re-queue bank name verification for ${exceptionDrawer.storeName}. This does not bypass provider checks.`
+            : exceptionDrawer?.kind === "capture"
+              ? `Resume bounded provider capture lookup for Order #${exceptionDrawer.orderRef}.`
+              : ""
+        }
+        confirmLabel={
+          exceptionDrawer?.kind === "bank" ? "Re-queue check" : "Resume lookup"
+        }
+        onClose={() => setExceptionDrawer(null)}
+        onConfirm={async (reason, clientId) => {
+          if (!exceptionDrawer) return;
+          if (exceptionDrawer.kind === "bank") {
+            await adminControlsApi.requeueSellerBankReview(
+              exceptionDrawer.id,
+              reason,
+              clientId,
+            );
+            setActionMsg(
+              `Seller bank profile for ${exceptionDrawer.storeName} re-queued for provider verification.`,
+            );
+          } else {
+            await adminControlsApi.resumeCaptureLookup(
+              exceptionDrawer.id,
+              reason,
+              clientId,
+            );
+            setActionMsg(
+              `Capture checkpoint for Order #${exceptionDrawer.orderRef} re-queued for provider lookup.`,
+            );
+          }
+          await queryClient.invalidateQueries({
+            queryKey: ["admin-finance-exceptions"],
+          });
+        }}
+      />
     </div>
   );
 }

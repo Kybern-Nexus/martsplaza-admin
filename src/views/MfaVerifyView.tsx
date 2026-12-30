@@ -1,8 +1,14 @@
-import { Check, Copy, KeyRound, LogOut, ShieldCheck } from "lucide-react";
+import { Check, Copy, KeyRound, ShieldCheck } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useState, type FormEvent } from "react";
 import { supportAccessApi } from "../api/client";
+import { AuthSplitLayout } from "../components/AuthSplitLayout";
+import { OtpInput } from "../components/OtpInput";
 import { useAdmin } from "../context/AdminContext";
+
+function formatSecret(secret: string): string {
+  return secret.replace(/\s+/g, "").match(/.{1,4}/g)?.join(" ") ?? secret;
+}
 
 export function MfaVerifyView() {
   const { access, verifyMfa, sessionError, signOut } = useAdmin();
@@ -16,6 +22,12 @@ export function MfaVerifyView() {
   const [busy, setBusy] = useState(false);
 
   const isInvited = access?.state === "invited";
+  const initials = (access?.staff_name ?? "ST")
+    .split(" ")
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   async function startEnrollment() {
     setBusy(true);
@@ -24,7 +36,9 @@ export function MfaVerifyView() {
       setEnrollment(await supportAccessApi.enroll());
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to start authenticator setup.",
+        err instanceof Error
+          ? err.message
+          : "Unable to start authenticator setup.",
       );
     } finally {
       setBusy(false);
@@ -51,217 +65,196 @@ export function MfaVerifyView() {
   }
 
   return (
-    <div
-      className="min-h-screen flex flex-col"
-      style={{ backgroundColor: "var(--paper)" }}
-    >
-      {/* Top Bar */}
-      <header
-        className="w-full border-b px-6 sm:px-10 h-16 flex items-center justify-between"
-        style={{
-          backgroundColor: "var(--surface)",
-          borderColor: "var(--line)",
-        }}
-      >
-        <div className="flex items-center gap-3">
-          <img
-            src="/martsplaza-logo.svg"
-            alt="MartsPlaza"
-            className="h-7 w-auto block"
-          />
-          <span
-            className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full"
-            style={{ backgroundColor: "var(--peach)", color: "var(--orange)" }}
-          >
-            Admin Verification
-          </span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          {access && (
-            <span
-              className="hidden sm:inline-block text-xs font-semibold px-3 py-1.5 rounded-full border"
-              style={{
-                backgroundColor: "var(--paper)",
-                borderColor: "var(--line)",
-                color: "var(--ink)",
-              }}
-            >
-              {access.staff_name}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => void signOut()}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border cursor-pointer transition-colors"
+    <AuthSplitLayout>
+      <div className="space-y-5">
+        {/* Account Switcher Pill Bar */}
+        {access && (
+          <div
+            className="flex items-center justify-between gap-2 p-2.5 pr-3.5 rounded-2xl border"
             style={{
-              backgroundColor: "var(--surface)",
+              backgroundColor: "var(--paper)",
               borderColor: "var(--line)",
-              color: "var(--muted)",
             }}
           >
-            <LogOut size={14} />
-            <span>Sign out</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Focused Verification Card */}
-      <main className="flex-1 flex items-center justify-center px-4 py-10 sm:px-6">
-        <div
-          className="w-full max-w-[460px] rounded-2xl border p-8 sm:p-10 space-y-6"
-          style={{
-            backgroundColor: "var(--surface)",
-            borderColor: "var(--line)",
-            boxShadow: "var(--card-shadow)",
-          }}
-        >
-          <div className="space-y-2 text-center">
-            <div
-              className="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center mb-3"
-              style={{ backgroundColor: "var(--peach)", color: "var(--orange)" }}
-            >
-              {isInvited ? <ShieldCheck size={24} /> : <KeyRound size={24} />}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className="w-8 h-8 rounded-xl flex items-center justify-center font-extrabold text-xs shrink-0"
+                style={{
+                  backgroundColor: "var(--featured-surface)",
+                  color: "#E1E28E",
+                }}
+              >
+                {initials}
+              </div>
+              <span
+                className="text-xs font-bold truncate"
+                style={{ color: "var(--ink)" }}
+              >
+                {access.staff_name}
+              </span>
             </div>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="text-[11px] font-bold bg-transparent border-0 cursor-pointer shrink-0 hover:underline"
+              style={{ color: "var(--orange)" }}
+            >
+              Switch
+            </button>
+          </div>
+        )}
+
+        {/* Header Icon Badge + Title */}
+        <div className="flex items-center gap-3.5">
+          <div
+            className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+            style={{
+              backgroundColor: "var(--peach)",
+              color: "var(--orange)",
+            }}
+          >
+            {isInvited ? <ShieldCheck size={20} /> : <KeyRound size={20} />}
+          </div>
+          <div>
             <h1
-              className="text-2xl font-extrabold tracking-tight"
+              className="text-xl font-extrabold tracking-tight leading-tight"
               style={{ color: "var(--ink)" }}
             >
               Verify staff access
             </h1>
-            <p className="text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
+            <span
+              className="text-[11.5px] font-medium"
+              style={{ color: "var(--muted)" }}
+            >
               {isInvited
-                ? "Pair your authenticator app with your staff account before entering the control plane."
-                : "Enter the 6-digit code from your authenticator app to unlock your session."}
-            </p>
+                ? "Step 2 of 2 · First-time authenticator setup"
+                : "Step 2 of 2 · Authenticator"}
+            </span>
           </div>
+        </div>
 
-          {(error || sessionError) && (
-            <div
-              role="alert"
-              className="rounded-xl border px-4 py-3 text-sm font-medium"
-              style={{
-                backgroundColor: "var(--red-soft)",
-                borderColor: "var(--red)",
-                color: "var(--red)",
-              }}
+        {(error || sessionError) && (
+          <div
+            role="alert"
+            className="rounded-xl border px-3.5 py-2.5 text-xs font-semibold"
+            style={{
+              backgroundColor: "var(--red-soft)",
+              borderColor: "var(--red)",
+              color: "var(--red)",
+            }}
+          >
+            {error || sessionError}
+          </div>
+        )}
+
+        {/* First-time authenticator setup prompt */}
+        {isInvited && !enrollment && (
+          <div
+            className="rounded-2xl border p-5 space-y-3.5"
+            style={{
+              backgroundColor: "var(--paper)",
+              borderColor: "var(--line)",
+            }}
+          >
+            <p
+              className="text-xs leading-relaxed"
+              style={{ color: "var(--muted)" }}
             >
-              {error || sessionError}
+              Generate a locally rendered TOTP QR code to pair Google
+              Authenticator, 1Password, or Authy with your staff account.
+            </p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void startEnrollment()}
+              className="mp-btn-secondary w-full h-11 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              {busy ? "Generating QR…" : "Set up authenticator"}
+            </button>
+          </div>
+        )}
+
+        {/* Local QR + Setup Key Panel */}
+        {enrollment && (
+          <div
+            className="rounded-2xl border p-4 flex flex-col sm:flex-row items-center gap-4"
+            style={{
+              backgroundColor: "var(--paper)",
+              borderColor: "var(--line)",
+            }}
+          >
+            <div className="rounded-2xl bg-white p-2.5 border shrink-0">
+              <QRCodeSVG
+                value={enrollment.authenticator_uri}
+                size={124}
+                title="Authenticator setup QR code"
+              />
             </div>
-          )}
-
-          {/* First-time authenticator setup flow */}
-          {isInvited && !enrollment && (
-            <div
-              className="rounded-xl border p-5 space-y-3 text-center"
-              style={{
-                backgroundColor: "var(--paper)",
-                borderColor: "var(--line)",
-              }}
-            >
-              <p className="text-xs leading-relaxed" style={{ color: "var(--muted)" }}>
-                We generate your setup QR code locally in your browser so your
-                secret key never touches third-party image services.
-              </p>
+            <div className="text-xs space-y-2 min-w-0 flex-1 w-full">
+              <div
+                className="font-bold text-[11px] uppercase tracking-wider"
+                style={{ color: "var(--muted)" }}
+              >
+                Setup key
+              </div>
+              <div
+                className="font-mono text-[11.5px] font-bold p-2.5 rounded-xl border tracking-wide break-all select-all"
+                style={{
+                  backgroundColor: "var(--surface)",
+                  borderColor: "var(--line)",
+                  color: "var(--ink)",
+                }}
+              >
+                {formatSecret(enrollment.secret)}
+              </div>
+              <span className="sr-only">{enrollment.secret}</span>
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => void startEnrollment()}
-                className="mp-btn-secondary w-full text-sm font-bold cursor-pointer"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(enrollment.secret);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer"
+                style={{
+                  backgroundColor: "var(--surface)",
+                  borderColor: "var(--line)",
+                  color: "var(--orange)",
+                }}
               >
-                {busy ? "Generating QR code…" : "Set up authenticator"}
+                {copied ? <Check size={12} /> : <Copy size={12} />}
+                <span>{copied ? "Copied" : "Copy key"}</span>
               </button>
             </div>
-          )}
+          </div>
+        )}
 
-          {enrollment && (
-            <div
-              className="rounded-xl border p-5 space-y-4"
+        {/* 6-Box Segmented OTP Form */}
+        {(!isInvited || enrollment) && (
+          <form onSubmit={handleVerify} className="space-y-5">
+            <OtpInput
+              id="totp-code"
+              label="6-digit authenticator code"
+              value={code}
+              onChange={setCode}
+              autoFocus
+            />
+
+            <button
+              type="submit"
+              disabled={busy || code.length !== 6}
+              className="mp-btn-primary w-full min-h-[48px] text-sm font-bold cursor-pointer"
               style={{
-                backgroundColor: "var(--paper)",
-                borderColor: "var(--line)",
+                borderRadius: "14px",
+                boxShadow:
+                  "0 6px 18px rgba(173,80,0,0.26), inset 0 1px 0 rgba(255,255,255,0.18)",
               }}
             >
-              <div className="flex flex-col items-center gap-3">
-                <div className="rounded-2xl bg-white p-3 border shadow-xs">
-                  <QRCodeSVG
-                    value={enrollment.authenticator_uri}
-                    size={164}
-                    title="Authenticator setup QR code"
-                  />
-                </div>
-                <p className="text-xs text-center" style={{ color: "var(--muted)" }}>
-                  Scan with Google Authenticator, 1Password, or Authy — or copy
-                  the setup key below.
-                </p>
-              </div>
-
-              <div className="space-y-1.5">
-                <code
-                  className="block break-all rounded-lg border px-3 py-2 font-mono text-xs text-center select-all"
-                  style={{
-                    backgroundColor: "var(--surface)",
-                    borderColor: "var(--line)",
-                    color: "var(--ink)",
-                  }}
-                >
-                  {enrollment.secret}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(enrollment.secret);
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 2000);
-                  }}
-                  className="w-full inline-flex items-center justify-center gap-1.5 text-xs font-bold py-1 cursor-pointer"
-                  style={{ color: "var(--orange)" }}
-                >
-                  {copied ? <Check size={14} /> : <Copy size={14} />}
-                  {copied ? "Copied to clipboard" : "Copy setup key"}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* 6-digit TOTP entry form (shown for active staff, or once enrollment QR is generated) */}
-          {(!isInvited || enrollment) && (
-            <form onSubmit={handleVerify} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="totp-code"
-                  className="block text-sm font-semibold mb-1.5"
-                  style={{ color: "var(--ink)" }}
-                >
-                  6-digit authenticator code
-                </label>
-                <input
-                  id="totp-code"
-                  className="mp-input h-12 text-center text-xl font-extrabold tracking-[0.32em] tabular-nums"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  autoFocus
-                  placeholder="000000"
-                  required
-                  pattern="[0-9]{6}"
-                  value={code}
-                  onChange={(e) =>
-                    setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
-                  }
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={busy || code.length !== 6}
-                className="mp-btn-primary w-full h-11 text-sm font-bold cursor-pointer"
-              >
-                {busy ? "Verifying…" : "Verify and open dashboard"}
-              </button>
-            </form>
-          )}
-        </div>
-      </main>
-    </div>
+              {busy ? "Verifying…" : "Verify and open dashboard"}
+            </button>
+          </form>
+        )}
+      </div>
+    </AuthSplitLayout>
   );
 }
