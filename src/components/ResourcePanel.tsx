@@ -91,6 +91,11 @@ export function ResourcePanel<T>({
   } | null>(null);
 
   const items = resource.data?.items ?? [];
+  const rowsWithActions = items.map((row) => ({
+    row,
+    rowActions: actions ? actions(row) : [],
+  }));
+  const showActions = rowsWithActions.some((entry) => entry.rowActions.length > 0);
 
   return (
     <section
@@ -215,7 +220,7 @@ export function ResourcePanel<T>({
                     {c.label}
                   </th>
                 ))}
-                {actions && (
+                {showActions && (
                   <th
                     scope="col"
                     className="px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider whitespace-nowrap"
@@ -227,8 +232,7 @@ export function ResourcePanel<T>({
               </tr>
             </thead>
             <tbody>
-              {items.map((row, i) => {
-                const rowActions = actions ? actions(row) : [];
+              {rowsWithActions.map(({ row, rowActions }, i) => {
                 return (
                   <tr
                     key={
@@ -249,7 +253,7 @@ export function ResourcePanel<T>({
                         {c.render(row)}
                       </td>
                     ))}
-                    {actions && (
+                    {showActions && (
                       <td className="px-4 py-3.5 align-middle text-right">
                         <div className="inline-flex flex-wrap justify-end gap-2">
                           {rowActions.map((action) => (

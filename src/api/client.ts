@@ -252,6 +252,14 @@ export type BackendOrderRow = {
   known_total_minor: string | null;
   method: string | null;
   created_at: string;
+  booking_id?: string | null;
+  is_local_dispatch?: boolean;
+  local_dispatch?: {
+    booking_id?: string | null;
+    partner_code?: string | null;
+    partner_name?: string | null;
+    rider_status?: string | null;
+  } | null;
 };
 
 export const supportAccessApi = {
@@ -437,6 +445,13 @@ export type BackendShippingExceptionRow = {
   provider_id: string | null;
   order_id: string | null;
   created_at: string;
+  partner_code?: string | null;
+  is_local_dispatch?: boolean;
+  local_dispatch?: {
+    partner_code?: string | null;
+    partner_name?: string | null;
+    rider_status?: string | null;
+  } | null;
 };
 
 export type BackendCatalogCategoryRow = {
@@ -558,6 +573,111 @@ export const adminShippingApi = {
       {
         method: "POST",
         body: JSON.stringify(body),
+      },
+    ),
+};
+
+export type LocalDispatchRoutingMode = "primary" | "fallback";
+export type LocalDispatchPricingMode = "flat" | "zone";
+
+export type LocalDispatchZone = {
+  name: string;
+  match_keywords: string[];
+  rate_minor: number;
+  eta: string;
+};
+
+export type BackendLocalDispatchPartner = {
+  partner_code: string;
+  display_name: string;
+  enabled: boolean;
+  routing_mode: LocalDispatchRoutingMode;
+  whatsapp_phone: string | null;
+  whatsapp_phone_masked?: string | null;
+  support_phone: string | null;
+  state: string;
+  pricing_mode: LocalDispatchPricingMode;
+  flat_rate_minor: number | string | null;
+  zones: Array<{
+    name: string;
+    match_keywords: string[];
+    rate_minor: number | string;
+    eta: string;
+  }>;
+  default_eta: string;
+  updated_at?: string | null;
+};
+
+export type UpdateLocalDispatchPartnerBody = {
+  enabled: boolean;
+  routing_mode: LocalDispatchRoutingMode;
+  whatsapp_phone: string | null;
+  support_phone: string | null;
+  pricing_mode: LocalDispatchPricingMode;
+  flat_rate_minor: number | null;
+  zones: LocalDispatchZone[];
+  default_eta: string;
+};
+
+export type ReissueRiderLinkResponse = {
+  booking_id?: string;
+  rider_link: string;
+  expires_at?: string | null;
+};
+
+export type MarkLocalDeliveredResponse = {
+  booking_id?: string;
+  order_reference?: string | null;
+  status?: string;
+  source?: string;
+  escrow_released?: boolean;
+};
+
+export const adminLocalDispatchApi = {
+  listPartners: () =>
+    request<{ items: BackendLocalDispatchPartner[] }>(
+      "/api/v1/admin/shipping/local-partners",
+    ),
+  updatePartner: (
+    code: string,
+    body: UpdateLocalDispatchPartnerBody,
+    reason: string,
+    clientId: string,
+  ) =>
+    request<BackendLocalDispatchPartner>(
+      `/api/v1/admin/shipping/local-partners/${encodeURIComponent(code)}`,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          ...body,
+          client_id: clientId,
+          reason,
+          acknowledged: true,
+        }),
+      },
+    ),
+  reissueRiderLink: (bookingId: string, reason: string, clientId: string) =>
+    request<ReissueRiderLinkResponse>(
+      `/api/v1/admin/shipping/bookings/${encodeURIComponent(bookingId)}/rider-link`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          client_id: clientId,
+          reason,
+          acknowledged: true,
+        }),
+      },
+    ),
+  markLocalDelivered: (bookingId: string, reason: string, clientId: string) =>
+    request<MarkLocalDeliveredResponse>(
+      `/api/v1/admin/shipping/bookings/${encodeURIComponent(bookingId)}/local-delivered`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          client_id: clientId,
+          reason,
+          acknowledged: true,
+        }),
       },
     ),
 };
